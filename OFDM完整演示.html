@@ -1,0 +1,1992 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OFDM 正交频分复用 —— 从发送到接收完整演示</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    :root {
+      --bg: #f7f4ec;
+      --surface: #ffffff;
+      --surface-2: #efece3;
+      --border: rgba(0,0,0,0.08);
+      --border-strong: rgba(0,0,0,0.18);
+      --text: #1a1814;
+      --text-2: #5f5d56;
+      --text-3: #8a877c;
+      --accent: #1a1814;
+      --red: #d9412e;
+      --blue: #378ADD;
+      --green: #1D9E75;
+      --orange: #D85A30;
+      --purple: #7F77DD;
+      --radius: 10px;
+      --font-sans: 'Noto Sans SC', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: 'Fraunces', Georgia, serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    html, body { margin: 0; padding: 0; scroll-behavior: smooth; height: 100%; }
+
+    body {
+      display: flex;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Sidebar ─────────────────────────────── */
+    .sidebar {
+      width: 272px;
+      min-width: 272px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      padding: 24px 16px 20px;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 10;
+    }
+
+    .sidebar-title {
+      font-family: var(--font-serif);
+      font-weight: 500;
+      font-size: 20px;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      margin: 0;
+    }
+    .sidebar-subtitle {
+      color: var(--text-3);
+      font-size: 11.5px;
+      line-height: 1.45;
+      margin: 0;
+    }
+
+    .sidebar-section {
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+    .sidebar-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-3);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin: 0 0 10px;
+    }
+
+    /* Pipeline — vertical */
+    .pipeline {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 11.5px;
+    }
+    .pipeline-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .pipe-step {
+      flex: 1;
+      padding: 5px 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+      font-family: var(--font-sans);
+      color: var(--text-2);
+      font-size: 11.5px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .pipe-step:hover { background: var(--text); color: #fff; border-color: var(--text); }
+    .pipe-step.active { background: var(--text); color: #fff; border-color: var(--text); font-weight: 500; }
+
+    .pipe-arrow { color: var(--text-3); font-size: 10px; text-align: center; }
+
+    /* Controls — stacked */
+    .controls { display: flex; flex-direction: column; gap: 12px; }
+
+    .control { display: flex; flex-direction: column; gap: 4px; }
+
+    .control label {
+      font-size: 12px;
+      color: var(--text-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+
+    .control label .value {
+      font-weight: 500;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(0,0,0,0.12);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px; height: 16px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid var(--surface);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    }
+
+    .toggles {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .toggles label {
+      display: flex; align-items: center; gap: 7px;
+      cursor: pointer; user-select: none; color: var(--text-2); font-size: 12px;
+    }
+    .toggles input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+
+    /* Mini metrics in sidebar */
+    .metrics-sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .metrics-sidebar .mrow {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-2);
+    }
+    .metrics-sidebar .mrow .val {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* ── Main content ────────────────────────── */
+    .main {
+      flex: 1;
+      padding: 28px 28px 48px;
+      overflow-y: auto;
+      max-width: 100%;
+    }
+
+    .container {
+      max-width: 1020px;
+      margin: 0 auto;
+    }
+
+    header { margin-bottom: 20px; }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-weight: 500;
+      font-size: 30px;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin: 0 0 6px;
+    }
+
+    .subtitle { color: var(--text-2); font-size: 14px; margin: 0; max-width: 80ch; }
+
+    h2 {
+      font-family: var(--font-serif);
+      font-weight: 500;
+      font-size: 20px;
+      margin: 32px 0 10px;
+      letter-spacing: -0.01em;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+    h2:first-of-type { border-top: none; margin-top: 0; }
+
+    h3 {
+      font-weight: 500;
+      font-size: 14px;
+      margin: 0 0 6px;
+      color: var(--text-2);
+    }
+
+    /* Panels grid */
+    .panels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .panels.triple { grid-template-columns: 1fr 1fr 1fr; }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 8px 3px;
+    }
+    .panel.full { grid-column: 1 / -1; }
+
+    .panel-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-2);
+      text-align: center;
+      margin-bottom: 2px;
+    }
+
+    .panel canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Info box */
+    .info-box {
+      background: var(--surface-2);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--text-2);
+      line-height: 1.55;
+    }
+    .info-box strong { color: var(--text); }
+
+    footer {
+      margin-top: 32px; padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px; color: var(--text-3); text-align: center;
+      font-family: var(--font-serif); font-style: italic; letter-spacing: 0.01em;
+    }
+
+    /* Sidebar scrollbar */
+    .sidebar::-webkit-scrollbar { width: 4px; }
+    .sidebar::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 2px; }
+
+    @media (max-width: 800px) {
+      body { flex-direction: column; }
+      .sidebar {
+        position: relative;
+        width: 100%;
+        min-width: 0;
+        height: auto;
+        max-height: 45vh;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+      }
+      .main { padding: 16px 14px 32px; }
+      h1 { font-size: 24px; }
+      .panels, .panels.triple { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ── Sidebar ──────────────────────────────── -->
+  <aside class="sidebar">
+    <h1 class="sidebar-title">OFDM 正交频分复用</h1>
+    <p class="sidebar-subtitle">从发送到接收的完整链路演示</p>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">流程导航</div>
+      <div class="pipeline" id="pipeline">
+        <div class="pipeline-row">
+          <span class="pipe-step active" data-step="0">1. 采样</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="1">2. 16QAM</span>
+        </div>
+        <div class="pipeline-row">
+          <span class="pipe-arrow" style="visibility:hidden">→</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="2">3. 串并转换</span>
+        </div>
+        <div class="pipeline-row">
+          <span class="pipe-arrow" style="visibility:hidden">→</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="3">4. IFFT</span>
+        </div>
+        <div class="pipeline-row">
+          <span class="pipe-arrow" style="visibility:hidden">→</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="4">5. 添加 CP</span>
+        </div>
+        <div class="pipeline-row">
+          <span class="pipe-arrow" style="visibility:hidden">→</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="5">6. 信道传输</span>
+        </div>
+        <div class="pipeline-row">
+          <span class="pipe-arrow" style="visibility:hidden">→</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="6">7. 去CP+FFT</span>
+        </div>
+        <div class="pipeline-row">
+          <span class="pipe-arrow" style="visibility:hidden">→</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="7">8. 解调</span>
+        </div>
+        <div class="pipeline-row">
+          <span class="pipe-arrow" style="visibility:hidden">→</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-step" data-step="8">9. 信号重建</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">参数控制</div>
+      <div class="controls">
+        <div class="control">
+          <label>信噪比 SNR <span class="value" id="snrOut">20 dB</span></label>
+          <input type="range" id="snr" min="0" max="40" value="20" step="1">
+        </div>
+        <div class="control">
+          <label>子载波视图 <span class="value" id="subView">全部(100)</span></label>
+          <input type="range" id="subZoom" min="0" max="100" value="100" step="1">
+        </div>
+        <div class="control">
+          <label>CP 比例 <span class="value" id="cpOut">1/4</span></label>
+          <input type="range" id="cpRatio" min="0" max="3" value="1" step="1">
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">显示选项</div>
+      <div class="toggles">
+        <label><input type="checkbox" id="showNoise" checked> 噪声散点</label>
+        <label><input type="checkbox" id="animateTx" checked> 传输动画</label>
+        <label><input type="checkbox" id="showIdeal" checked> 理想参考</label>
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-section-title">实时指标</div>
+      <div class="metrics-sidebar">
+        <div class="mrow"><span>SNR</span><span class="val" id="metricSNR">20 dB</span></div>
+        <div class="mrow"><span>BER</span><span class="val" id="metricBER">—</span></div>
+        <div class="mrow"><span>EVM (RMS)</span><span class="val" id="metricEVM">—</span></div>
+        <div class="mrow"><span>OFDM 符号数</span><span class="val" id="metricSym">0</span></div>
+        <div class="mrow"><span>总比特数</span><span class="val" id="metricBits">0</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main Content ────────────────────────── -->
+  <div class="main">
+    <div class="container">
+      <header>
+        <h1>OFDM 正交频分复用 —— 完整链路演示</h1>
+        <p class="subtitle">
+          从模拟音频信号采样 → 16QAM 数字调制 → 100 个正交子载波 → IFFT → 添加循环前缀 →
+          信道传输 → 去除 CP → FFT → 16QAM 解调 → 重建信号。左侧面板可随时调节参数。
+        </p>
+      </header>
+
+    <!-- Section 1: Input Signal & Sampling -->
+    <h2 id="sec0">1. 模拟音频信号 → 采样量化</h2>
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-title">连续时间音频信号（模拟）</div>
+        <canvas id="audioCanvas" style="aspect-ratio: 460/240;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">采样后的离散序列 & 频谱</div>
+        <canvas id="sampledCanvas" style="aspect-ratio: 460/240;"></canvas>
+      </div>
+    </div>
+    <div class="info-box">
+      <strong>模拟音频</strong> —— 这里用多音合成模拟一段语音/音乐（基频 200Hz + 谐波）。经过 ADC 采样（f<sub>s</sub> = 8 kHz）得到离散数字序列，每个采样值用 16 bit 量化，共产生 <strong id="totalBitsOut">—</strong> bit 待传输。
+    </div>
+
+    <!-- Section 2: 16QAM Modulation -->
+    <h2 id="sec1">2. 16QAM 数字调制 —— 比特 → 复符号</h2>
+    <div class="panels triple">
+      <div class="panel">
+        <div class="panel-title">16QAM 星座图（发射端）</div>
+        <canvas id="constTxCanvas" style="aspect-ratio: 300/300;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">比特→符号映射（格雷编码）</div>
+        <canvas id="grayMapCanvas" style="aspect-ratio: 300/300;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">当前传输的符号序列</div>
+        <canvas id="symbolSeqCanvas" style="aspect-ratio: 300/300;"></canvas>
+      </div>
+    </div>
+    <div class="info-box">
+      <strong>16QAM</strong>：每 4 bit 映射为一个复符号 s = I + jQ，共 16 个星座点。100 个子载波 × 每符号 4 bit = 每个 OFDM 符号携带 <strong>400 bit</strong>。
+    </div>
+
+    <!-- Section 3: S/P Conversion -->
+    <h2 id="sec2">3. 串并转换 —— 分配到 100 个子载波</h2>
+    <div class="panels">
+      <div class="panel full">
+        <div class="panel-title">频域：100 个活跃子载波（128 点 IFFT 中的分配）</div>
+        <canvas id="subcarrierCanvas" style="aspect-ratio: 920/260;"></canvas>
+      </div>
+    </div>
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-title">子载波正交性原理（局部放大）</div>
+        <canvas id="orthogCanvas" style="aspect-ratio: 460/240;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">各子载波上加载的 QAM 符号</div>
+        <canvas id="subcSymCanvas" style="aspect-ratio: 460/240;"></canvas>
+      </div>
+    </div>
+    <div class="info-box">
+      <strong>正交性</strong>：子载波间隔 Δf = 1/T<sub>sym</sub>，使得每个子载波的频谱峰值恰好落在相邻子载波的过零点上，互不干扰。每个子载波独立承载一个 16QAM 符号。
+    </div>
+
+    <!-- Section 4: IFFT -->
+    <h2 id="sec3">4. IFFT —— 频域 → 时域 OFDM 符号</h2>
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-title">IFFT 输出的时域 OFDM 符号（实部 & 虚部）</div>
+        <canvas id="ifftCanvas" style="aspect-ratio: 460/240;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">OFDM 符号包络 & 峰均比 (PAPR)</div>
+        <canvas id="paprCanvas" style="aspect-ratio: 460/240;"></canvas>
+      </div>
+    </div>
+
+    <!-- Section 5: Cyclic Prefix -->
+    <h2 id="sec4">5. 添加循环前缀 (CP) —— 对抗多径</h2>
+    <div class="panels">
+      <div class="panel full">
+        <div class="panel-title">CP 插入：将 OFDM 符号尾部复制到前面</div>
+        <canvas id="cpCanvas" style="aspect-ratio: 920/220;"></canvas>
+      </div>
+    </div>
+
+    <!-- Section 6: Channel -->
+    <h2 id="sec5">6. 信道传输 —— AWGN 噪声</h2>
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-title">发送信号（含 CP）</div>
+        <canvas id="txSigCanvas" style="aspect-ratio: 460/220;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">接收信号（叠加噪声, SNR = 可调）</div>
+        <canvas id="rxSigCanvas" style="aspect-ratio: 460/220;"></canvas>
+      </div>
+    </div>
+
+    <!-- Section 7: Receiver Processing -->
+    <h2 id="sec6">7. 接收端 —— 去 CP → FFT → 频域均衡</h2>
+    <div class="panels triple">
+      <div class="panel">
+        <div class="panel-title">去 CP 后时域信号</div>
+        <canvas id="rxTimeCanvas" style="aspect-ratio: 300/220;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">FFT 恢复的频域符号</div>
+        <canvas id="rxFreqCanvas" style="aspect-ratio: 300/220;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">接收端星座图</div>
+        <canvas id="rxConstCanvas" style="aspect-ratio: 300/300;"></canvas>
+      </div>
+    </div>
+
+    <!-- Section 8: Demodulation & Reconstruction -->
+    <h2 id="sec7">8. 16QAM 解调 → 并串转换</h2>
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-title">解调判决：最小欧氏距离</div>
+        <canvas id="demodCanvas" style="aspect-ratio: 460/260;"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-title">误码率随 SNR 变化</div>
+        <canvas id="berCanvas" style="aspect-ratio: 460/260;"></canvas>
+      </div>
+    </div>
+
+    <!-- Section 9: Reconstruction -->
+    <h2 id="sec8">9. 信号重建 —— DAC 输出 vs 原始信号</h2>
+    <div class="panels">
+      <div class="panel full">
+        <div class="panel-title">原始信号 vs 重建信号 对比</div>
+        <canvas id="compareCanvas" style="aspect-ratio: 920/260;"></canvas>
+      </div>
+    </div>
+
+    <footer>
+      OFDM = Orthogonal Frequency Division Multiplexing · 4G/5G · Wi-Fi · DVB 的核心技术
+    </footer>
+    </div><!-- /.container -->
+  </div><!-- /.main -->
+
+  <script>
+  (function () {
+    // ── DOM refs ──────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+    const snrSlider = $('snr'), snrOut = $('snrOut');
+    const subZoomSlider = $('subZoom'), subViewOut = $('subView');
+    const cpRatioSlider = $('cpRatio'), cpOut = $('cpOut');
+    const showNoiseEl = $('showNoise'), animateTxEl = $('animateTx'), showIdealEl = $('showIdeal');
+
+    // ── Parameters ────────────────────────────────────────────
+    const N_DATA = 100;       // active data subcarriers
+    const N_FFT = 128;        // total FFT size
+    const QAM_BITS = 4;       // 16QAM -> 4 bits/symbol
+    const FS = 8000;          // audio sample rate (Hz)
+    const DUR = 0.032;        // audio duration (s) — 256 samples
+    const N_SAMPLES = 256;    // audio samples count
+
+    let snrDB = 20;
+    let subcarrierViewEnd = 100;
+    let cpRatioIdx = 1;       // 0=1/8, 1=1/4, 2=1/2, 3=1
+    const cpRatios = [1/8, 1/4, 1/2, 1];
+    let cpLen = Math.round(N_FFT * cpRatios[cpRatioIdx]);
+
+    let activeStep = 0;
+    let ofdmSymCount = 0;
+    let totalBits = 0;
+    let totalBitErrors = 0;
+
+    // ── 16QAM constellation ──────────────────────────────────
+    // Gray-coded 16QAM: 4 bits -> (I, Q) ∈ {±1, ±3}
+    const qamMap = [];
+    const qamSymbols = [];
+    // 4-bit Gray code to symbol index (0..15)
+    const grayToIdx = [0,1,3,2,7,6,4,5,15,14,12,13,8,9,11,10];
+    for (let i = 0; i < 16; i++) {
+      const idx = grayToIdx[i];
+      const I = ((idx & 2) ? 1 : -1) * (((idx & 8) ? 3 : 1));
+      const Q = ((idx & 1) ? 1 : -1) * (((idx & 4) ? 3 : 1));
+      qamMap[i] = { I: I/3, Q: Q/3, bits: i };  // normalize to ~1
+      qamSymbols.push({ I: I/3, Q: Q/3, bits: i });
+    }
+
+    function bitsToSymbol(bits) {
+      // bits = array of 4 bits (MSB first)
+      let val = bits[0]*8 + bits[1]*4 + bits[2]*2 + bits[3];
+      return qamMap[val];
+    }
+
+    function symbolToBits(sym) {
+      // Minimum distance decision
+      let bestIdx = 0, bestDist = Infinity;
+      for (let i = 0; i < 16; i++) {
+        const d = (sym.I - qamMap[i].I)**2 + (sym.Q - qamMap[i].Q)**2;
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+      const val = qamMap[bestIdx].bits;
+      return [(val>>3)&1, (val>>2)&1, (val>>1)&1, val&1];
+    }
+
+    // ── Audio signal generation ──────────────────────────────
+    function generateAudioSignal() {
+      const samples = [];
+      // Multi-tone: 200Hz fundamental + harmonics (simulates voice/music)
+      for (let i = 0; i < N_SAMPLES; i++) {
+        const t = i / FS;
+        let v = 0;
+        v += 0.6 * Math.sin(2 * Math.PI * 200 * t);
+        v += 0.3 * Math.sin(2 * Math.PI * 400 * t);
+        v += 0.15 * Math.sin(2 * Math.PI * 600 * t);
+        v += 0.08 * Math.sin(2 * Math.PI * 800 * t);
+        v += 0.05 * Math.sin(2 * Math.PI * 1200 * t);
+        // Envelope
+        const env = Math.sin(Math.PI * i / N_SAMPLES);
+        samples.push(v * env);
+      }
+      return samples;
+    }
+
+    // Quantize to 16-bit
+    function quantize16bit(samples) {
+      const maxVal = Math.max(...samples.map(Math.abs));
+      const scale = maxVal > 0 ? 0.9 / maxVal : 1;
+      const bits = [];
+      for (const s of samples) {
+        const q = Math.round(s * scale * 32767);
+        const clamped = Math.max(-32768, Math.min(32767, q));
+        // Convert to 16 bits (MSB first)
+        for (let b = 15; b >= 0; b--) {
+          bits.push((clamped >> b) & 1);
+        }
+      }
+      return bits;
+    }
+
+    function bitsToSamples(bits) {
+      const samples = [];
+      for (let i = 0; i + 15 < bits.length; i += 16) {
+        let val = 0;
+        for (let b = 0; b < 16; b++) {
+          if (bits[i + b]) val |= (1 << (15 - b));
+        }
+        if (val & 0x8000) val = val - 0x10000; // sign extend
+        samples.push(val / 32767);
+      }
+      return samples;
+    }
+
+    // ── OFDM modulator ───────────────────────────────────────
+    function ofdmModulate(qamSymbols) {
+      // qamSymbols: array of {I, Q}, length = N_DATA
+      // Build frequency domain vector (N_FFT points)
+      const freqDomain = new Array(N_FFT).fill(null).map(() => ({ I: 0, Q: 0 }));
+      const halfN = Math.floor(N_DATA / 2);
+      // Place data subcarriers: [1..halfN] and [N_FFT-halfN .. N_FFT-1]
+      // Skip DC (index 0)
+      for (let i = 0; i < halfN; i++) {
+        freqDomain[i + 1] = qamSymbols[i];
+      }
+      for (let i = halfN; i < N_DATA; i++) {
+        freqDomain[N_FFT - N_DATA + i] = qamSymbols[i];
+      }
+      // IFFT (using simple DFT implementation)
+      const timeDomain = ifft(freqDomain);
+      return { freqDomain, timeDomain };
+    }
+
+    function ifft(freq) {
+      const N = freq.length;
+      const result = new Array(N);
+      for (let n = 0; n < N; n++) {
+        let sumI = 0, sumQ = 0;
+        for (let k = 0; k < N; k++) {
+          const angle = 2 * Math.PI * k * n / N;
+          const cosA = Math.cos(angle), sinA = Math.sin(angle);
+          // IFFT: (1/N) * Σ X[k] * exp(j*2π*k*n/N)
+          sumI += freq[k].I * cosA - freq[k].Q * sinA;
+          sumQ += freq[k].I * sinA + freq[k].Q * cosA;
+        }
+        result[n] = { I: sumI / N, Q: sumQ / N };
+      }
+      return result;
+    }
+
+    function fft(time) {
+      const N = time.length;
+      const result = new Array(N);
+      for (let k = 0; k < N; k++) {
+        let sumI = 0, sumQ = 0;
+        for (let n = 0; n < N; n++) {
+          const angle = -2 * Math.PI * k * n / N;
+          const cosA = Math.cos(angle), sinA = Math.sin(angle);
+          sumI += time[n].I * cosA - time[n].Q * sinA;
+          sumQ += time[n].I * sinA + time[n].Q * cosA;
+        }
+        result[k] = { I: sumI, Q: sumQ };
+      }
+      return result;
+    }
+
+    function addCP(timeDomain, cpLen) {
+      const N = timeDomain.length;
+      const cp = timeDomain.slice(N - cpLen);
+      return [...cp, ...timeDomain];
+    }
+
+    function removeCP(signal, cpLen, fftSize) {
+      return signal.slice(cpLen, cpLen + fftSize);
+    }
+
+    // ── AWGN channel ─────────────────────────────────────────
+    function addAWGN(signal, snrDB) {
+      // signal: array of {I, Q}
+      // Compute signal power
+      let sigPower = 0;
+      for (const s of signal) sigPower += s.I*s.I + s.Q*s.Q;
+      sigPower /= signal.length;
+      if (sigPower === 0) sigPower = 1;
+
+      const snrLinear = Math.pow(10, snrDB / 10);
+      const noisePower = sigPower / snrLinear;
+      const noiseStd = Math.sqrt(noisePower / 2); // per dimension
+
+      const noisy = [];
+      for (const s of signal) {
+        // Box-Muller for Gaussian noise
+        const u1 = Math.random() || 1e-10, u2 = Math.random();
+        const nI = noiseStd * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+        const nQ = noiseStd * Math.sqrt(-2 * Math.log(u1)) * Math.sin(2 * Math.PI * u2);
+        noisy.push({ I: s.I + nI, Q: s.Q + nQ });
+      }
+      return noisy;
+    }
+
+    // ── State ─────────────────────────────────────────────────
+    let audioSamples = generateAudioSignal();
+    let audioBits = quantize16bit(audioSamples);  // N_SAMPLES * 16 bits
+    let txQAMSyms = [];    // all transmitted QAM symbols (after S/P)
+    let txTimeSyms = [];   // time domain OFDM symbols (before CP)
+    let txWithCP = [];     // with CP
+    let rxWithCP = [];     // received with CP
+    let rxTimeSyms = [];   // after CP removal
+    let rxFreqSyms = [];   // after FFT
+    let rxQAMSyms = [];    // received QAM symbols
+    let rxBits = [];       // decoded bits
+    let decodedSamples = [];
+
+    // One OFDM symbol carries N_DATA QAM symbols = N_DATA * 4 bits
+    const bitsPerOFDM = N_DATA * QAM_BITS; // 400
+    const symbolsPerOFDM = N_DATA;         // 100
+
+    function simulateAll() {
+      // 1. Generate QAM symbols from audio bits
+      txQAMSyms = [];
+      let symIdx = 0;
+      for (let i = 0; i + 3 < audioBits.length; i += 4) {
+        const s = bitsToSymbol([audioBits[i], audioBits[i+1], audioBits[i+2], audioBits[i+3]]);
+        txQAMSyms.push(s);
+      }
+
+      // 2. Group into OFDM symbols
+      const numOFDMSyms = Math.floor(txQAMSyms.length / symbolsPerOFDM);
+      txTimeSyms = [];
+      txWithCP = [];
+      rxWithCP = [];
+      rxTimeSyms = [];
+      rxFreqSyms = [];
+      rxQAMSyms = [];
+      rxBits = [];
+
+      for (let m = 0; m < numOFDMSyms; m++) {
+        const qamBlock = txQAMSyms.slice(m * symbolsPerOFDM, (m + 1) * symbolsPerOFDM);
+        // Pad if needed
+        while (qamBlock.length < symbolsPerOFDM) {
+          qamBlock.push({ I: 0, Q: 0, bits: 0 });
+        }
+
+        const { freqDomain, timeDomain } = ofdmModulate(qamBlock);
+        const cpSig = addCP(timeDomain, cpLen);
+        const noisyCP = addAWGN(cpSig, snrDB);
+        const rxTime = removeCP(noisyCP, cpLen, N_FFT);
+        const rxFreq = fft(rxTime);
+
+        // Extract data subcarriers from rxFreq
+        const halfN = Math.floor(N_DATA / 2);
+        const rxQamBlock = [];
+        for (let i = 0; i < halfN; i++) {
+          rxQamBlock.push(rxFreq[i + 1]);
+        }
+        for (let i = halfN; i < N_DATA; i++) {
+          rxQamBlock.push(rxFreq[N_FFT - N_DATA + i]);
+        }
+
+        txTimeSyms.push(timeDomain);
+        txWithCP.push(cpSig);
+        rxWithCP.push(noisyCP);
+        rxTimeSyms.push(rxTime);
+        rxFreqSyms.push(rxFreq);
+        rxQAMSyms.push(rxQamBlock);
+
+        // Demodulate
+        for (const s of rxQamBlock) {
+          rxBits.push(...symbolToBits(s));
+        }
+      }
+
+      // Calculate BER
+      totalBits = Math.min(audioBits.length, rxBits.length);
+      totalBitErrors = 0;
+      for (let i = 0; i < totalBits; i++) {
+        if (audioBits[i] !== rxBits[i]) totalBitErrors++;
+      }
+
+      decodedSamples = bitsToSamples(rxBits);
+      ofdmSymCount = numOFDMSyms;
+    }
+
+    // Initial simulation
+    simulateAll();
+    $('totalBitsOut').textContent = audioBits.length;
+
+    // ── Canvas drawing helpers ───────────────────────────────
+    function setupCanvas(canvasId, w, h) {
+      const canvas = $(canvasId);
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      return { ctx, w, h };
+    }
+
+    function drawAxes(ctx, w, h, margin, xLabel, yLabel) {
+      ctx.strokeStyle = 'rgba(60,58,52,0.6)';
+      ctx.fillStyle = 'rgba(30,28,24,0.95)';
+      ctx.lineWidth = 1;
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+
+      // Y axis
+      ctx.beginPath();
+      ctx.moveTo(margin.left, margin.top);
+      ctx.lineTo(margin.left, h - margin.bottom);
+      ctx.stroke();
+      // X axis (at y=0 if within range)
+      const y0 = margin.top + (h - margin.top - margin.bottom) / 2;
+      ctx.beginPath();
+      ctx.moveTo(margin.left, y0);
+      ctx.lineTo(w - margin.right, y0);
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillText(xLabel, w/2, h - 4);
+      ctx.save();
+      ctx.translate(8, h/2);
+      ctx.rotate(-Math.PI/2);
+      ctx.textAlign = 'center';
+      ctx.fillText(yLabel, 0, 0);
+      ctx.restore();
+    }
+
+    function axisColor() { return 'rgba(60,58,52,0.6)'; }
+    function labelColor() { return 'rgba(30,28,24,0.95)'; }
+
+    // ── Draw: Audio Signal ───────────────────────────────────
+    const audioCV = setupCanvas('audioCanvas', 460, 240);
+    function drawAudioSignal() {
+      const { ctx, w, h } = audioCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph/2;
+
+      drawAxes(ctx, w, h, margin, '时间 t (ms)', '幅值');
+
+      // Analog signal (continuous line)
+      ctx.strokeStyle = '#378ADD';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 600; i++) {
+        const t = (i / 600) * N_SAMPLES / FS;
+        let v = 0;
+        v += 0.6 * Math.sin(2*Math.PI*200*t);
+        v += 0.3 * Math.sin(2*Math.PI*400*t);
+        v += 0.15 * Math.sin(2*Math.PI*600*t);
+        v += 0.08 * Math.sin(2*Math.PI*800*t);
+        v += 0.05 * Math.sin(2*Math.PI*1200*t);
+        const env = Math.sin(Math.PI * (i/600) * N_SAMPLES / N_SAMPLES);
+        v *= env;
+        const x = margin.left + (i/600) * pw;
+        const y = y0 - v * ph * 0.45;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Time labels
+      ctx.fillStyle = labelColor();
+      ctx.textAlign = 'center';
+      ctx.font = '10px "JetBrains Mono", monospace';
+      for (let t = 0; t <= 32; t += 8) {
+        const x = margin.left + (t/32) * pw;
+        ctx.fillText(t.toFixed(0), x, h - margin.bottom + 16);
+      }
+
+      ctx.fillStyle = '#378ADD';
+      ctx.font = '12px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('f(t) = Σ Aᵢ sin(2πfᵢt) · env(t)', margin.left + 8, margin.top + 16);
+    }
+
+    // ── Draw: Sampled Signal ─────────────────────────────────
+    const sampledCV = setupCanvas('sampledCanvas', 460, 240);
+    function drawSampledSignal() {
+      const { ctx, w, h } = sampledCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph/2;
+
+      drawAxes(ctx, w, h, margin, '样本序号 n', '量化值');
+
+      // Draw sampled points as stems
+      const step = Math.max(1, Math.floor(N_SAMPLES / pw * 2.5));
+      for (let i = 0; i < N_SAMPLES; i += step) {
+        const x = margin.left + (i / (N_SAMPLES-1)) * pw;
+        const v = audioSamples[i];
+        const y = y0 - v * ph * 0.45;
+
+        ctx.strokeStyle = '#D85A30';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y0);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#D85A30';
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = '#D85A30';
+      ctx.font = '12px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('N=' + N_SAMPLES + ' samples @ ' + (FS/1000).toFixed(0) + 'kHz, 16bit', margin.left + 8, margin.top + 16);
+    }
+
+    // ── Draw: 16QAM Constellation (TX) ───────────────────────
+    const constTxCV = setupCanvas('constTxCanvas', 300, 300);
+    let txSymIdxAnim = 0;
+    function drawConstellationTX() {
+      const { ctx, w, h } = constTxCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 38, top: 20, right: 15, bottom: 35 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const cx = margin.left + pw/2, cy = margin.top + ph/2;
+      const scale = ph * 0.36;
+
+      // Grid
+      ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+      ctx.lineWidth = 0.5;
+      for (let v = -3; v <= 3; v += 2) {
+        const y = cy - (v/3) * scale;
+        ctx.beginPath(); ctx.moveTo(cx - scale, y); ctx.lineTo(cx + scale, y); ctx.stroke();
+        const x = cx + (v/3) * scale;
+        ctx.beginPath(); ctx.moveTo(x, cy - scale); ctx.lineTo(x, cy + scale); ctx.stroke();
+      }
+      // Axes
+      ctx.strokeStyle = axisColor();
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx - scale - 5, cy); ctx.lineTo(cx + scale + 5, cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - scale - 5); ctx.lineTo(cx, cy + scale + 5); ctx.stroke();
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('I', cx + scale + 14, cy + 4);
+      ctx.fillText('Q', cx, cy - scale - 10);
+
+      // Constellation points
+      for (const s of qamSymbols) {
+        const x = cx + s.I * scale;
+        const y = cy - s.Q * scale;
+        ctx.fillStyle = '#378ADD';
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      // Highlight last few transmitted symbols
+      if (txQAMSyms.length > 0) {
+        const start = Math.max(0, txSymIdxAnim - 30);
+        for (let i = start; i < txSymIdxAnim && i < txQAMSyms.length; i++) {
+          const s = txQAMSyms[i];
+          const x = cx + s.I * scale;
+          const y = cy - s.Q * scale;
+          const alpha = 0.2 + 0.8 * (i - start) / Math.min(30, txSymIdxAnim - start);
+          ctx.fillStyle = `rgba(217,65,46,${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(x, y, 3.5, 0, Math.PI*2);
+          ctx.fill();
+        }
+      }
+
+      ctx.fillStyle = labelColor();
+      ctx.textAlign = 'left';
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.fillText('16QAM, 格雷编码', margin.left, h - 6);
+    }
+
+    // ── Draw: Gray Code Map ──────────────────────────────────
+    const grayCV = setupCanvas('grayMapCanvas', 300, 300);
+    function drawGrayMap() {
+      const { ctx, w, h } = grayCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 38, top: 20, right: 15, bottom: 35 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const cx = margin.left + pw/2, cy = margin.top + ph/2;
+      const scale = ph * 0.36;
+
+      ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+      ctx.lineWidth = 0.5;
+      for (let v = -3; v <= 3; v += 2) {
+        const y = cy - (v/3) * scale;
+        ctx.beginPath(); ctx.moveTo(cx - scale, y); ctx.lineTo(cx + scale, y); ctx.stroke();
+        const x = cx + (v/3) * scale;
+        ctx.beginPath(); ctx.moveTo(x, cy - scale); ctx.lineTo(x, cy + scale); ctx.stroke();
+      }
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx - scale - 5, cy); ctx.lineTo(cx + scale + 5, cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - scale - 5); ctx.lineTo(cx, cy + scale + 5); ctx.stroke();
+
+      // Draw each point with its bit label
+      for (const s of qamSymbols) {
+        const x = cx + s.I * scale;
+        const y = cy - s.Q * scale;
+        ctx.fillStyle = '#378ADD';
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI*2);
+        ctx.fill();
+        const bits = s.bits.toString(2).padStart(4, '0');
+        ctx.fillStyle = '#5f5d56';
+        ctx.font = '9px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(bits, x + 13, y - 3);
+      }
+
+      ctx.fillStyle = labelColor();
+      ctx.textAlign = 'center';
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.fillText('格雷码: 相邻星座点仅差 1 bit', cx, h - 6);
+    }
+
+    // ── Draw: Symbol Sequence ────────────────────────────────
+    const symSeqCV = setupCanvas('symbolSeqCanvas', 300, 300);
+    function drawSymbolSequence() {
+      const { ctx, w, h } = symSeqCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 45, top: 20, right: 15, bottom: 35 };
+
+      ctx.strokeStyle = axisColor();
+      ctx.fillStyle = labelColor();
+      ctx.lineWidth = 1;
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+
+      const pw = w - margin.left - margin.right;
+      const nShow = Math.min(25, txQAMSyms.length);
+      const yMid = margin.top + (h - margin.top - margin.bottom) / 2;
+
+      // I component
+      ctx.beginPath(); ctx.moveTo(margin.left, margin.top + 10); ctx.lineTo(margin.left + pw, margin.top + 10); ctx.stroke();
+      ctx.fillStyle = '#378ADD';
+      ctx.textAlign = 'left';
+      ctx.fillText('I (实部)', margin.left, margin.top + 8);
+
+      for (let i = 0; i < nShow; i++) {
+        const s = txQAMSyms[i];
+        const x = margin.left + (i / (nShow-1)) * pw;
+        const y = margin.top + 10 - s.I * 25;
+        ctx.fillStyle = '#378ADD';
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI*2);
+        ctx.fill();
+        if (i > 0) {
+          const prev = txQAMSyms[i-1];
+          const px = margin.left + ((i-1)/(nShow-1)) * pw;
+          const py = margin.top + 10 - prev.I * 25;
+          ctx.strokeStyle = '#378ADD';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
+        }
+      }
+
+      // Q component
+      ctx.strokeStyle = axisColor();
+      ctx.beginPath(); ctx.moveTo(margin.left, margin.top + h/2); ctx.lineTo(margin.left + pw, margin.top + h/2); ctx.stroke();
+      ctx.fillStyle = '#D85A30';
+      ctx.textAlign = 'left';
+      ctx.fillText('Q (虚部)', margin.left, margin.top + h/2 - 2);
+
+      for (let i = 0; i < nShow; i++) {
+        const s = txQAMSyms[i];
+        const x = margin.left + (i / (nShow-1)) * pw;
+        const y = margin.top + h/2 - s.Q * 25;
+        ctx.fillStyle = '#D85A30';
+        ctx.beginPath();
+        ctx.arc(x, y, 2.5, 0, Math.PI*2);
+        ctx.fill();
+        if (i > 0) {
+          const prev = txQAMSyms[i-1];
+          const px = margin.left + ((i-1)/(nShow-1)) * pw;
+          const py = margin.top + h/2 - prev.Q * 25;
+          ctx.strokeStyle = '#D85A30';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke();
+        }
+      }
+    }
+
+    // ── Draw: Subcarrier Allocation ──────────────────────────
+    const subcCV = setupCanvas('subcarrierCanvas', 920, 260);
+    function drawSubcarriers() {
+      const { ctx, w, h } = subcCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 55, top: 25, right: 25, bottom: 35 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph;
+
+      // Background bands
+      const dcX = margin.left + pw * 0.08;
+      const bandStart = margin.left + pw * 0.12;
+      const bandEnd = margin.left + pw * 0.88;
+      const bandW = bandEnd - bandStart;
+
+      // Guard bands
+      ctx.fillStyle = 'rgba(0,0,0,0.03)';
+      ctx.fillRect(margin.left, margin.top, bandStart - margin.left, ph);
+      ctx.fillRect(bandEnd, margin.top, margin.left + pw - bandEnd, ph);
+
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(margin.left, y0); ctx.lineTo(margin.left + pw, y0); ctx.stroke();
+
+      // Draw subcarriers as sinc-like peaks
+      const viewEnd = subcarrierViewEnd;
+      const nShow = Math.min(100, Math.max(1, viewEnd));
+      const startK = 0;
+      const endK = Math.min(100, nShow);
+
+      for (let k = startK; k < endK; k++) {
+        const x = bandStart + (k / 99) * bandW;
+        // Draw sinc-like shape
+        const colorIdx = k % 20;
+        const hue = (colorIdx * 18) % 360;
+        ctx.strokeStyle = `hsla(${hue}, 65%, 50%, 0.6)`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        // Main lobe
+        const lobeW = bandW / 99 * 0.6;
+        for (let i = -30; i <= 30; i++) {
+          const dx = (i/30) * lobeW * 2.5;
+          const sx = x + dx;
+          if (sx < margin.left || sx > margin.left + pw) continue;
+          const sincVal = i === 0 ? 1 : Math.sin(Math.PI * i / 10) / (Math.PI * i / 10);
+          const amplitude = Math.abs(sincVal);
+          const sy = y0 - amplitude * ph * 0.8;
+          if (i === -30) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+
+        // Peak marker
+        ctx.fillStyle = `hsla(${hue}, 70%, 45%, 0.8)`;
+        ctx.beginPath();
+        ctx.arc(x, y0 - ph * 0.8, 2, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      // Labels
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('DC 空', margin.left + 2, y0 - ph * 0.85);
+      ctx.fillText('← 保护频带', margin.left + 2, y0 - 6);
+      ctx.textAlign = 'right';
+      ctx.fillText('保护频带 →', margin.left + pw, y0 - 6);
+      ctx.textAlign = 'center';
+      ctx.fillText('频率 (子载波索引 k)', w/2, h - 4);
+
+      // Fill label
+      ctx.fillStyle = '#378ADD';
+      ctx.font = '12px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`活跃子载波: ${N_DATA}个 (索引 1~50 和 78~127, 跳过DC)`, margin.left + 2, margin.top + 14);
+    }
+
+    // ── Draw: Orthogonality (zoom) ───────────────────────────
+    const orthogCV = setupCanvas('orthogCanvas', 460, 240);
+    function drawOrthogonality() {
+      const { ctx, w, h } = orthogCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph;
+
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+
+      ctx.beginPath(); ctx.moveTo(margin.left, y0); ctx.lineTo(margin.left + pw, y0); ctx.stroke();
+      ctx.fillText('频率', w/2, h - 4);
+
+      // Show 5 subcarriers zoomed in
+      const centerK = 20; // center subcarrier
+      const colors = ['#d9412e', '#378ADD', '#1D9E75', '#D85A30', '#7F77DD'];
+      const nShow = 5;
+      const spacing = pw / (nShow + 1);
+
+      for (let i = 0; i < nShow; i++) {
+        const k = centerK - 2 + i;
+        const x = margin.left + (i + 1) * spacing;
+        const color = colors[i];
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let j = -40; j <= 40; j++) {
+          const dx = (j/40) * spacing * 1.4;
+          const sx = x + dx;
+          if (sx < margin.left || sx > margin.left + pw) continue;
+          const arg = Math.PI * j / 8;
+          const sincVal = j === 0 ? 1 : Math.sin(arg) / arg;
+          const sy = y0 - Math.abs(sincVal) * ph * 0.75;
+          if (j === -40) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+
+        // Peak
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y0 - ph * 0.75, 3.5, 0, Math.PI*2);
+        ctx.fill();
+
+        // Zero-crossing markers
+        for (let z = -3; z <= 3; z++) {
+          if (z === 0) continue;
+          const zx = x + z * spacing * 0.5;
+          ctx.fillStyle = 'rgba(0,0,0,0.4)';
+          ctx.beginPath();
+          ctx.arc(zx, y0, 2, 0, Math.PI*2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = color;
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.fillText(`k=${k}`, x - 15, y0 - ph * 0.78);
+      }
+
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('箭头: 在峰值处, 其他子载波 = 0 (正交性)', margin.left + 2, margin.top + 14);
+    }
+
+    // ── Draw: Subcarrier Symbols ─────────────────────────────
+    const subcSymCV = setupCanvas('subcSymCanvas', 460, 240);
+    function drawSubcSymbols() {
+      const { ctx, w, h } = subcSymCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const yMid = margin.top + ph/2;
+
+      drawAxes(ctx, w, h, margin, '子载波索引 k', '|X[k]|');
+
+      if (txQAMSyms.length >= N_DATA) {
+        const block = txQAMSyms.slice(0, N_DATA);
+        const scale = ph * 0.4;
+        const halfN = Math.floor(N_DATA/2);
+
+        for (let i = 0; i < N_DATA; i++) {
+          const mag = Math.sqrt(block[i].I**2 + block[i].Q**2);
+          const x = margin.left + (i / (N_DATA-1)) * pw;
+          const y = yMid - mag * scale;
+
+          ctx.strokeStyle = '#378ADD';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, yMid);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+
+          ctx.fillStyle = '#378ADD';
+          ctx.beginPath();
+          ctx.arc(x, y, 2.2, 0, Math.PI*2);
+          ctx.fill();
+        }
+
+        // DC null marker
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
+        const dcX = margin.left + (halfN / (N_DATA-1)) * pw;
+        ctx.fillRect(dcX - 8, margin.top, 16, ph);
+        ctx.fillStyle = labelColor();
+        ctx.font = '9px "Noto Sans SC", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('DC', dcX, margin.top + 10);
+      }
+    }
+
+    // ── Draw: IFFT Output ────────────────────────────────────
+    const ifftCV = setupCanvas('ifftCanvas', 460, 240);
+    function drawIFFTOutput() {
+      const { ctx, w, h } = ifftCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph/2;
+
+      drawAxes(ctx, w, h, margin, '采样点 n (时域)', '幅值');
+
+      if (txTimeSyms.length > 0) {
+        const td = txTimeSyms[0];
+        const N = td.length;
+
+        // Real part
+        ctx.strokeStyle = '#378ADD';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        for (let i = 0; i < N; i++) {
+          const x = margin.left + (i/(N-1)) * pw;
+          const y = y0 - td[i].I * ph * 1.2;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Imag part
+        ctx.strokeStyle = '#D85A30';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        for (let i = 0; i < N; i++) {
+          const x = margin.left + (i/(N-1)) * pw;
+          const y = y0 - td[i].Q * ph * 1.2;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.fillStyle = '#378ADD';
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('— Re{x[n]} (实部)', margin.left + 6, margin.top + 14);
+      ctx.fillStyle = '#D85A30';
+      ctx.fillText('- - Im{x[n]} (虚部)', margin.left + 6, margin.top + 28);
+    }
+
+    // ── Draw: PAPR ───────────────────────────────────────────
+    const paprCV = setupCanvas('paprCanvas', 460, 240);
+    function drawPAPR() {
+      const { ctx, w, h } = paprCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph;
+
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+
+      ctx.beginPath(); ctx.moveTo(margin.left, y0); ctx.lineTo(margin.left + pw, y0); ctx.stroke();
+      ctx.fillText('采样点 n', w/2, h - 4);
+
+      if (txTimeSyms.length > 0) {
+        const td = txTimeSyms[0];
+        const N = td.length;
+        const mags = td.map(s => Math.sqrt(s.I**2 + s.Q**2));
+        const maxMag = Math.max(...mags);
+        const avgMag = mags.reduce((a,b) => a+b, 0) / N;
+        const papr = 20 * Math.log10(maxMag / (avgMag || 1e-10));
+
+        // Envelope
+        ctx.fillStyle = 'rgba(55,138,221,0.25)';
+        ctx.beginPath();
+        for (let i = 0; i < N; i++) {
+          const x = margin.left + (i/(N-1)) * pw;
+          const y = y0 - (mags[i] / (maxMag || 1)) * ph * 0.85;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.lineTo(margin.left + pw, y0);
+        ctx.lineTo(margin.left, y0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#378ADD';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < N; i++) {
+          const x = margin.left + (i/(N-1)) * pw;
+          const y = y0 - (mags[i] / (maxMag || 1)) * ph * 0.85;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Avg line
+        const avgY = y0 - (avgMag / (maxMag || 1)) * ph * 0.85;
+        ctx.strokeStyle = '#d9412e';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 5]);
+        ctx.beginPath();
+        ctx.moveTo(margin.left, avgY); ctx.lineTo(margin.left + pw, avgY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#d9412e';
+        ctx.textAlign = 'left';
+        ctx.fillText(`PAPR = ${papr.toFixed(1)} dB`, margin.left + 6, margin.top + 14);
+        ctx.fillText(`均值 (RMS)`, margin.left + 6, avgY - 4);
+      }
+    }
+
+    // ── Draw: Cyclic Prefix ──────────────────────────────────
+    const cpCV = setupCanvas('cpCanvas', 920, 220);
+    function drawCP() {
+      const { ctx, w, h } = cpCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 55, top: 25, right: 30, bottom: 35 };
+
+      if (txTimeSyms.length === 0) return;
+      const td = txTimeSyms[0];
+      const cpSig = txWithCP.length > 0 ? txWithCP[0] : addCP(td, cpLen);
+      const N = td.length;
+      const totalLen = cpSig.length;
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const yMid = margin.top + ph / 2;
+
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.beginPath(); ctx.moveTo(margin.left, yMid); ctx.lineTo(margin.left + pw, yMid); ctx.stroke();
+
+      // Draw signal with CP
+      const totalW = pw;
+      const mags = td.map(s => Math.sqrt(s.I**2 + s.Q**2));
+      const cpMags = cpSig.map(s => Math.sqrt(s.I**2 + s.Q**2));
+      const maxMag = Math.max(...cpMags);
+
+      // CP region highlight
+      const cpPixels = (cpLen / totalLen) * totalW;
+      ctx.fillStyle = 'rgba(217,65,46,0.12)';
+      ctx.fillRect(margin.left, margin.top, cpPixels, ph);
+
+      // OFDM symbol region
+      ctx.fillStyle = 'rgba(55,138,221,0.06)';
+      ctx.fillRect(margin.left + cpPixels, margin.top, totalW - cpPixels, ph);
+
+      // Draw the full signal
+      ctx.strokeStyle = '#378ADD';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < totalLen; i++) {
+        const x = margin.left + (i / (totalLen - 1)) * totalW;
+        const y = yMid - (cpMags[i] / (maxMag || 1)) * ph * 0.38;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Labels
+      ctx.fillStyle = '#d9412e';
+      ctx.font = '12px "Noto Sans SC", sans-serif';
+      ctx.fillText('CP (循环前缀)', margin.left + cpPixels/2, margin.top - 6);
+      ctx.fillStyle = '#378ADD';
+      ctx.fillText('OFDM 符号 (128 点)', margin.left + cpPixels + (totalW - cpPixels)/2, margin.top - 6);
+
+      ctx.fillStyle = labelColor();
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillText(`CP = ${cpLen} 点 | OFDM = ${N} 点 | 总计 = ${totalLen} 点`, w/2, h - 4);
+    }
+
+    // ── Draw: TX Signal ──────────────────────────────────────
+    const txSigCV = setupCanvas('txSigCanvas', 460, 220);
+    function drawTXSignal() {
+      const { ctx, w, h } = txSigCV;
+      ctx.clearRect(0, 0, w, h);
+      if (txWithCP.length === 0) return;
+      const sig = txWithCP[0];
+      drawSignal(ctx, w, h, sig, '#378ADD', '发送信号 (I 分量)', false);
+    }
+
+    // ── Draw: RX Signal ──────────────────────────────────────
+    const rxSigCV = setupCanvas('rxSigCanvas', 460, 220);
+    function drawRXSignal() {
+      const { ctx, w, h } = rxSigCV;
+      ctx.clearRect(0, 0, w, h);
+      if (rxWithCP.length === 0) return;
+      const sig = rxWithCP[0];
+      drawSignal(ctx, w, h, sig, '#D85A30', '接收信号 (I 分量, 含噪声)', true);
+      // Also show noise
+      if (showNoiseEl.checked && txWithCP.length > 0) {
+        const txSig = txWithCP[0];
+        const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+        const pw = w - margin.left - margin.right;
+        const ph = h - margin.top - margin.bottom;
+        const yMid = margin.top + ph/2;
+        ctx.strokeStyle = 'rgba(55,138,221,0.4)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 4]);
+        ctx.beginPath();
+        for (let i = 0; i < txSig.length; i++) {
+          const x = margin.left + (i/(txSig.length-1)) * pw;
+          const y = yMid - txSig[i].I * ph * 0.4;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+
+    function drawSignal(ctx, w, h, sig, color, title, noisy) {
+      const margin = { left: 50, top: 20, right: 20, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const yMid = margin.top + ph/2;
+
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.beginPath(); ctx.moveTo(margin.left, yMid); ctx.lineTo(margin.left + pw, yMid); ctx.stroke();
+      ctx.fillText('采样点', w/2, h - 4);
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < sig.length; i++) {
+        const x = margin.left + (i/(sig.length-1)) * pw;
+        const y = yMid - sig[i].I * ph * 0.4;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.textAlign = 'left';
+      ctx.fillText(title, margin.left + 6, margin.top + 14);
+    }
+
+    // ── Draw: RX Time (after CP removal) ─────────────────────
+    const rxTimeCV = setupCanvas('rxTimeCanvas', 300, 220);
+    function drawRXTime() {
+      const { ctx, w, h } = rxTimeCV;
+      ctx.clearRect(0, 0, w, h);
+      if (rxTimeSyms.length === 0) return;
+      drawSignal(ctx, w, h, rxTimeSyms[0], '#1D9E75', '去CP后 (128点)', false);
+    }
+
+    // ── Draw: RX Frequency Domain ────────────────────────────
+    const rxFreqCV = setupCanvas('rxFreqCanvas', 300, 220);
+    function drawRXFreq() {
+      const { ctx, w, h } = rxFreqCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 45, top: 20, right: 15, bottom: 30 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph/2;
+
+      drawAxes(ctx, w, h, margin, '子载波 k', '|Y[k]|');
+
+      if (rxFreqSyms.length > 0) {
+        const fd = rxFreqSyms[0];
+        const halfN = Math.floor(N_DATA/2);
+        const showIndices = [];
+        for (let i = 0; i < halfN; i++) showIndices.push(i + 1);
+        for (let i = halfN; i < N_DATA; i++) showIndices.push(N_FFT - N_DATA + i);
+
+        const mags = showIndices.map(idx => Math.sqrt(fd[idx].I**2 + fd[idx].Q**2));
+        const maxMag = Math.max(...mags, 0.01);
+        const scale = ph * 0.4 / maxMag;
+
+        for (let i = 0; i < N_DATA; i++) {
+          const x = margin.left + (i/(N_DATA-1)) * pw;
+          const y = y0 - mags[i] * scale;
+          ctx.strokeStyle = '#1D9E75';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y); ctx.stroke();
+          ctx.fillStyle = '#1D9E75';
+          ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI*2); ctx.fill();
+        }
+      }
+    }
+
+    // ── Draw: RX Constellation ───────────────────────────────
+    const rxConstCV = setupCanvas('rxConstCanvas', 300, 300);
+    function drawRXConstellation() {
+      const { ctx, w, h } = rxConstCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 38, top: 20, right: 15, bottom: 35 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const cx = margin.left + pw/2, cy = margin.top + ph/2;
+      const scale = ph * 0.36;
+
+      ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+      ctx.lineWidth = 0.5;
+      for (let v = -3; v <= 3; v += 2) {
+        ctx.beginPath(); ctx.moveTo(cx - scale, cy - (v/3)*scale); ctx.lineTo(cx + scale, cy - (v/3)*scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + (v/3)*scale, cy - scale); ctx.lineTo(cx + (v/3)*scale, cy + scale); ctx.stroke();
+      }
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx - scale - 5, cy); ctx.lineTo(cx + scale + 5, cy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy - scale - 5); ctx.lineTo(cx, cy + scale + 5); ctx.stroke();
+
+      // Ideal points (faded)
+      if (showIdealEl.checked) {
+        for (const s of qamSymbols) {
+          ctx.strokeStyle = 'rgba(0,0,0,0.15)';
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(cx + s.I*scale - 5, cy - s.Q*scale - 5, 10, 10);
+        }
+      }
+
+      // Received symbols scatter
+      if (rxQAMSyms.length > 0 && showNoiseEl.checked) {
+        const block = rxQAMSyms[0];
+        for (const s of block) {
+          const x = cx + s.I * scale;
+          const y = cy - s.Q * scale;
+          ctx.fillStyle = 'rgba(217,65,46,0.5)';
+          ctx.beginPath();
+          ctx.arc(x, y, 1.8, 0, Math.PI*2);
+          ctx.fill();
+        }
+      }
+
+      // Decision boundaries (if showing many points)
+      if (showIdealEl.checked) {
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+        ctx.lineWidth = 0.5;
+        ctx.setLineDash([5, 8]);
+        ctx.beginPath(); ctx.moveTo(cx, cy - scale); ctx.lineTo(cx, cy + scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx - scale, cy); ctx.lineTo(cx + scale, cy); ctx.stroke();
+        for (let v = 0; v <= 2; v += 2) {
+          const y = cy - (v/3) * scale;
+          if (y !== cy) { ctx.beginPath(); ctx.moveTo(cx - scale, y); ctx.lineTo(cx + scale, y); ctx.stroke(); }
+          const x = cx + (v/3) * scale;
+          if (x !== cx) { ctx.beginPath(); ctx.moveTo(x, cy - scale); ctx.lineTo(x, cy + scale); ctx.stroke(); }
+        }
+        ctx.setLineDash([]);
+      }
+    }
+
+    // ── Draw: Demodulation Decision ──────────────────────────
+    const demodCV = setupCanvas('demodCanvas', 460, 260);
+    function drawDemod() {
+      const { ctx, w, h } = demodCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 45, top: 20, right: 15, bottom: 35 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const cx = margin.left + pw/2, cy = margin.top + ph/2;
+      const scale = ph * 0.38;
+
+      ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+      for (let v = -3; v <= 3; v += 2) {
+        ctx.beginPath(); ctx.moveTo(cx - scale, cy - (v/3)*scale); ctx.lineTo(cx + scale, cy - (v/3)*scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + (v/3)*scale, cy - scale); ctx.lineTo(cx + (v/3)*scale, cy + scale); ctx.stroke();
+      }
+
+      // Decision boundaries
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 6]);
+      for (let v = 0; v <= 2; v += 2) {
+        if (v !== 0) {
+          ctx.beginPath(); ctx.moveTo(cx - scale, cy - (v/3)*scale); ctx.lineTo(cx + scale, cy - (v/3)*scale); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx - scale, cy + (v/3)*scale); ctx.lineTo(cx + scale, cy + (v/3)*scale); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx - (v/3)*scale, cy - scale); ctx.lineTo(cx - (v/3)*scale, cy + scale); ctx.stroke();
+          ctx.beginPath(); ctx.moveTo(cx + (v/3)*scale, cy - scale); ctx.lineTo(cx + (v/3)*scale, cy + scale); ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+
+      // Ideal constellation
+      for (const s of qamSymbols) {
+        ctx.fillStyle = 'rgba(55,138,221,0.3)';
+        ctx.beginPath();
+        ctx.arc(cx + s.I*scale, cy - s.Q*scale, 5, 0, Math.PI*2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(55,138,221,0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // Received symbols with arrows to decisions
+      if (rxQAMSyms.length > 0) {
+        const block = rxQAMSyms[0];
+        for (const s of block) {
+          const rx = cx + s.I * scale;
+          const ry = cy - s.Q * scale;
+          const bits = symbolToBits(s);
+          const val = bits[0]*8 + bits[1]*4 + bits[2]*2 + bits[3];
+          const ideal = qamMap[val];
+          const ix = cx + ideal.I * scale;
+          const iy = cy - ideal.Q * scale;
+
+          ctx.fillStyle = 'rgba(217,65,46,0.6)';
+          ctx.beginPath();
+          ctx.arc(rx, ry, 1.5, 0, Math.PI*2);
+          ctx.fill();
+
+          // Arrow to decision
+          const dx = ix - rx, dy = iy - ry;
+          const dist = Math.sqrt(dx*dx + dy*dy);
+          if (dist > 3) {
+            ctx.strokeStyle = 'rgba(217,65,46,0.2)';
+            ctx.lineWidth = 0.5;
+            ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(ix, iy); ctx.stroke();
+          }
+        }
+      }
+
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('最小距离判决 (硬判)', cx, h - 6);
+    }
+
+    // ── Draw: BER Curve ──────────────────────────────────────
+    const berCV = setupCanvas('berCanvas', 460, 260);
+    let berHistory = [];
+    function drawBER() {
+      const { ctx, w, h } = berCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 55, top: 20, right: 25, bottom: 35 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+
+      // Axes
+      ctx.strokeStyle = axisColor(); ctx.lineWidth = 1;
+      ctx.fillStyle = labelColor();
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'center';
+
+      ctx.beginPath(); ctx.moveTo(margin.left, margin.top); ctx.lineTo(margin.left, margin.top + ph); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(margin.left, margin.top + ph); ctx.lineTo(margin.left + pw, margin.top + ph); ctx.stroke();
+
+      // Labels
+      ctx.textAlign = 'right';
+      ctx.fillText('10⁰', margin.left - 4, margin.top + 4);
+      ctx.fillText('10⁻¹', margin.left - 4, margin.top + ph*0.25 + 4);
+      ctx.fillText('10⁻²', margin.left - 4, margin.top + ph*0.5 + 4);
+      ctx.fillText('10⁻³', margin.left - 4, margin.top + ph*0.75 + 4);
+      ctx.fillText('0', margin.left - 4, margin.top + ph + 4);
+
+      ctx.textAlign = 'center';
+      for (let s = 0; s <= 40; s += 10) {
+        const x = margin.left + (s/40) * pw;
+        ctx.fillText(s + '', x, margin.top + ph + 14);
+      }
+      ctx.fillText('SNR (dB)', w/2, h - 4);
+
+      // Theoretical BER for 16QAM (approximate)
+      ctx.strokeStyle = 'rgba(55,138,221,0.4)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      for (let i = 0; i <= 80; i++) {
+        const snr = i * 0.5;
+        const snrLin = Math.pow(10, snr/10);
+        const berTheo = 0.2 * Math.exp(-1.5 * snrLin / 15); // Approx 16QAM BER
+        const x = margin.left + (snr/40) * pw;
+        const y = margin.top + ph - (-Math.log10(Math.max(berTheo, 1e-10)) / 10) * ph;
+        if (y < margin.top) continue;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Current BER point
+      if (totalBits > 0) {
+        const ber = totalBitErrors / totalBits;
+        const logBer = -Math.log10(Math.max(ber, 1e-10));
+        const x = margin.left + (snrDB/40) * pw;
+        const y = margin.top + ph - (logBer/10) * ph;
+        if (y >= margin.top && y <= margin.top + ph) {
+          ctx.fillStyle = '#d9412e';
+          ctx.beginPath();
+          ctx.arc(x, y, 6, 0, Math.PI*2);
+          ctx.fill();
+          ctx.fillText(`BER=${ber.toExponential(2)}`, x + 10, y - 6);
+        }
+      }
+
+      ctx.fillStyle = '#378ADD';
+      ctx.textAlign = 'left';
+      ctx.fillText('- - 理论 16QAM BER', margin.left + 6, margin.top + 14);
+    }
+
+    // ── Draw: Comparison ─────────────────────────────────────
+    const compareCV = setupCanvas('compareCanvas', 920, 260);
+    function drawComparison() {
+      const { ctx, w, h } = compareCV;
+      ctx.clearRect(0, 0, w, h);
+      const margin = { left: 55, top: 20, right: 25, bottom: 35 };
+      const pw = w - margin.left - margin.right;
+      const ph = h - margin.top - margin.bottom;
+      const y0 = margin.top + ph/2;
+
+      drawAxes(ctx, w, h, margin, '样本序号 n', '归一化幅值');
+
+      // Original
+      ctx.strokeStyle = '#378ADD';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < audioSamples.length; i++) {
+        const x = margin.left + (i/(audioSamples.length-1)) * pw;
+        const y = y0 - audioSamples[i] * ph * 0.42;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Reconstructed
+      if (decodedSamples.length > 0) {
+        ctx.strokeStyle = '#d9412e';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 3]);
+        ctx.beginPath();
+        const n = Math.min(audioSamples.length, decodedSamples.length);
+        for (let i = 0; i < n; i++) {
+          const x = margin.left + (i/(n-1)) * pw;
+          const y = y0 - decodedSamples[i] * ph * 0.42;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // MSE
+      const n = Math.min(audioSamples.length, decodedSamples.length);
+      let mse = 0;
+      if (n > 0) {
+        for (let i = 0; i < n; i++) {
+          mse += (audioSamples[i] - (decodedSamples[i] || 0))**2;
+        }
+        mse /= n;
+      }
+
+      ctx.fillStyle = '#378ADD';
+      ctx.font = '11px "Noto Sans SC", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('— 原始信号', margin.left + 6, margin.top + 14);
+      ctx.fillStyle = '#d9412e';
+      ctx.fillText('- - 重建信号', margin.left + 6, margin.top + 28);
+      ctx.fillStyle = labelColor();
+      ctx.fillText(`MSE = ${mse.toFixed(4)}`, margin.left + 6, margin.top + 44);
+    }
+
+    // ── Update Metrics ───────────────────────────────────────
+    function updateMetrics() {
+      $('metricSNR').textContent = snrDB + ' dB';
+      if (totalBits > 0) {
+        const ber = totalBitErrors / totalBits;
+        $('metricBER').textContent = ber.toExponential(2);
+      } else {
+        $('metricBER').textContent = '—';
+      }
+      if (rxQAMSyms.length > 0) {
+        const block = rxQAMSyms[0];
+        let evmSum = 0;
+        for (const s of block) {
+          const bits = symbolToBits(s);
+          const val = bits[0]*8+bits[1]*4+bits[2]*2+bits[3];
+          const ideal = qamMap[val];
+          const dI = s.I - ideal.I, dQ = s.Q - ideal.Q;
+          evmSum += dI*dI + dQ*dQ;
+        }
+        const evmRms = Math.sqrt(evmSum / block.length);
+        const refAmp = Math.sqrt(2);
+        const evmPct = evmRms / refAmp * 100;
+        $('metricEVM').textContent = evmPct.toFixed(1) + ' %';
+      } else {
+        $('metricEVM').textContent = '—';
+      }
+      $('metricSym').textContent = ofdmSymCount;
+      $('metricBits').textContent = totalBits;
+    }
+
+    // ── Redraw All ───────────────────────────────────────────
+    function redrawAll() {
+      drawAudioSignal();
+      drawSampledSignal();
+      drawConstellationTX();
+      drawGrayMap();
+      drawSymbolSequence();
+      drawSubcarriers();
+      drawOrthogonality();
+      drawSubcSymbols();
+      drawIFFTOutput();
+      drawPAPR();
+      drawCP();
+      drawTXSignal();
+      drawRXSignal();
+      drawRXTime();
+      drawRXFreq();
+      drawRXConstellation();
+      drawDemod();
+      drawBER();
+      drawComparison();
+      updateMetrics();
+    }
+
+    // ── Simulation update ────────────────────────────────────
+    function updateSimulation() {
+      snrDB = parseInt(snrSlider.value);
+      snrOut.textContent = snrDB + ' dB';
+
+      const viewVal = parseInt(subZoomSlider.value);
+      subcarrierViewEnd = viewVal;
+      subViewOut.textContent = viewVal >= 100 ? '全部(100)' : ('0~'+viewVal);
+      cpRatioIdx = parseInt(cpRatioSlider.value);
+      cpLen = Math.round(N_FFT * cpRatios[cpRatioIdx]);
+      const cpLabels = ['1/8', '1/4', '1/2', '1'];
+      cpOut.textContent = cpLabels[cpRatioIdx];
+
+      simulateAll();
+      redrawAll();
+    }
+
+    // ── Animation loop ───────────────────────────────────────
+    let animFrame;
+    function animate() {
+      if (animateTxEl.checked) {
+        txSymIdxAnim = (txSymIdxAnim + 5) % Math.max(txQAMSyms.length, 1);
+      }
+      redrawAll();
+      animFrame = requestAnimationFrame(animate);
+    }
+
+    // ── Pipeline Step Navigation ─────────────────────────────
+    function setActiveStep(step) {
+      activeStep = step;
+      const steps = document.querySelectorAll('.pipe-step');
+      steps.forEach((el, i) => el.classList.toggle('active', i === step));
+      // Scroll to section
+      const section = document.getElementById('sec' + step);
+      if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    document.getElementById('pipeline').addEventListener('click', (e) => {
+      const step = e.target.closest('.pipe-step');
+      if (step) {
+        setActiveStep(parseInt(step.dataset.step));
+      }
+    });
+
+    // ── Event listeners ──────────────────────────────────────
+    snrSlider.addEventListener('input', updateSimulation);
+    subZoomSlider.addEventListener('input', updateSimulation);
+    cpRatioSlider.addEventListener('input', updateSimulation);
+    showNoiseEl.addEventListener('change', redrawAll);
+    showIdealEl.addEventListener('change', redrawAll);
+    animateTxEl.addEventListener('change', () => {
+      if (!animateTxEl.checked) txSymIdxAnim = 0;
+      redrawAll();
+    });
+
+    // ── Initial draw ─────────────────────────────────────────
+    redrawAll();
+    animate();
+
+    // ── Handle window resize ─────────────────────────────────
+    window.addEventListener('resize', redrawAll);
+
+  })();
+  </script>
+</body>
+</html>
