@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>傅里叶级数三维可视化</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+
+    :root {
+      --bg: #f7f4ec;
+      --surface: #ffffff;
+      --surface-2: #efece3;
+      --border: rgba(0, 0, 0, 0.08);
+      --border-strong: rgba(0, 0, 0, 0.18);
+      --text: #1a1814;
+      --text-2: #5f5d56;
+      --text-3: #8a877c;
+      --accent: #1a1814;
+      --sum: #d9412e;
+      --radius: 10px;
+      --font-sans: 'Noto Sans SC', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: 'Fraunces', Georgia, serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      padding: 48px 24px 64px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 28px;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-weight: 500;
+      font-size: 38px;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin: 0 0 10px;
+    }
+
+    .subtitle {
+      color: var(--text-2);
+      font-size: 15px;
+      margin: 0;
+      max-width: 60ch;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 18px 20px;
+      padding: 20px;
+      background: var(--surface-2);
+      border-radius: var(--radius);
+      margin-bottom: 14px;
+    }
+
+    .control {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .control label {
+      font-size: 13px;
+      color: var(--text-2);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .control label .value {
+      font-weight: 500;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    select {
+      width: 100%;
+      padding: 9px 12px;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      outline: none;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' stroke='%231a1814' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 32px;
+    }
+    select:focus { border-color: var(--accent); }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: rgba(0, 0, 0, 0.12);
+      border-radius: 2px;
+      outline: none;
+      cursor: pointer;
+      margin: 4px 0;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid var(--surface);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      border: 2px solid var(--surface);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    }
+
+    .toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      align-items: center;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+
+    .toggles label {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      user-select: none;
+      color: var(--text-2);
+    }
+
+    .toggles input[type="checkbox"] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    button {
+      margin-left: auto;
+      padding: 7px 14px;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.05s;
+    }
+    button:hover { background: var(--surface-2); }
+    button:active { transform: scale(0.98); }
+
+    .canvas-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 720 / 460;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+      justify-content: center;
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: var(--text-2);
+    }
+
+    .swatch {
+      display: inline-block;
+      width: 18px;
+      height: 3px;
+      background: var(--sum);
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    .formula {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      color: var(--text-3);
+      text-align: center;
+      font-family: var(--font-mono);
+    }
+
+    .spectra-section {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-top: 14px;
+    }
+
+    .spectrum-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 10px 4px;
+    }
+
+    .spectrum-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-2);
+      text-align: center;
+      margin-bottom: 2px;
+    }
+
+    .spectrum-panel canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 350 / 200;
+    }
+
+    @media (max-width: 600px) {
+      .spectra-section { grid-template-columns: 1fr; }
+    }
+
+    footer {
+      margin-top: 36px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-3);
+      text-align: center;
+      font-family: var(--font-serif);
+      font-style: italic;
+      letter-spacing: 0.01em;
+    }
+
+    @media (max-width: 600px) {
+      body { padding: 28px 16px 40px; }
+      h1 { font-size: 28px; }
+      .controls { padding: 14px; gap: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>傅里叶级数三维可视化</h1>
+      <p class="subtitle">任何周期信号都可以分解为不同频率正弦波之和。调节下面的参数,观察方波、锯齿波、三角波是如何由各次谐波"拼"出来的。</p>
+    </header>
+
+    <div class="controls">
+      <div class="control">
+        <label>目标波形</label>
+        <select id="waveType">
+          <option value="square">方波 Square</option>
+          <option value="sawtooth">锯齿波 Sawtooth</option>
+          <option value="triangle">三角波 Triangle</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label>谐波数 <span class="value" id="nOut">8</span></label>
+        <input type="range" id="nHarmonics" min="1" max="20" value="8" step="1">
+      </div>
+
+      <div class="control">
+        <label>基频 ω₀ <span class="value" id="freqOut">1.0</span></label>
+        <input type="range" id="freq" min="0.5" max="3" value="1" step="0.1">
+      </div>
+
+      <div class="control">
+        <label>视角倾斜 <span class="value" id="tiltOut">30°</span></label>
+        <input type="range" id="tilt" min="15" max="65" value="30" step="1">
+      </div>
+    </div>
+
+    <div class="toggles">
+      <label><input type="checkbox" id="showSum" checked> 显示合成波形</label>
+      <label><input type="checkbox" id="showHarmonics" checked> 显示各谐波分量</label>
+      <label><input type="checkbox" id="animate" checked> 动画</label>
+      <button id="resetBtn">重置相位</button>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="fourier"></canvas>
+    </div>
+
+    <div class="spectra-section">
+      <div class="spectrum-panel">
+        <div class="spectrum-title">幅度谱 |A<sub>k</sub>|</div>
+        <canvas id="ampSpectrum"></canvas>
+      </div>
+      <div class="spectrum-panel">
+        <div class="spectrum-title">相位谱 &angle;A<sub>k</sub></div>
+        <canvas id="phaseSpectrum"></canvas>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span><span class="swatch"></span>合成 = 时域信号</span>
+      <span style="color: var(--text-3);">·</span>
+      <span>彩色细线 = 各次谐波(频域分量)</span>
+    </div>
+
+    <p class="formula" id="formulaText"></p>
+
+    <footer>
+      时域 ⇄ 频域 · 傅里叶变换与逆变换
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('fourier');
+      const ctx = canvas.getContext('2d');
+
+      // Logical (CSS-pixel) drawing dimensions
+      const W = 720, H = 460;
+
+      // High-DPI sharpening
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.scale(dpr, dpr);
+
+      // Spectrum canvases
+      const ampSpecCanvas = document.getElementById('ampSpectrum');
+      const ampSpecCtx = ampSpecCanvas.getContext('2d');
+      const phaseSpecCanvas = document.getElementById('phaseSpectrum');
+      const phaseSpecCtx = phaseSpecCanvas.getContext('2d');
+      const specW = 350, specH = 200;
+      ampSpecCanvas.width = specW * dpr;
+      ampSpecCanvas.height = specH * dpr;
+      ampSpecCtx.scale(dpr, dpr);
+      phaseSpecCanvas.width = specW * dpr;
+      phaseSpecCanvas.height = specH * dpr;
+      phaseSpecCtx.scale(dpr, dpr);
+
+      const $ = id => document.getElementById(id);
+      const waveTypeEl = $('waveType'), nHarmonicsEl = $('nHarmonics');
+      const freqEl = $('freq'), tiltEl = $('tilt');
+      const showSumEl = $('showSum'), showHarmonicsEl = $('showHarmonics'), animateEl = $('animate');
+      const nOut = $('nOut'), freqOut = $('freqOut'), tiltOut = $('tiltOut');
+      const formulaText = $('formulaText');
+      const resetBtn = $('resetBtn');
+
+      const colors = [
+        '#7F77DD', '#1D9E75', '#D85A30', '#378ADD', '#BA7517',
+        '#D4537E', '#639922', '#E24B4A', '#534AB7', '#0F6E56',
+        '#993C1D', '#185FA5', '#854F0B', '#A32D2D', '#3B6D11',
+        '#7C5BAB', '#2E8B85', '#C44536', '#356DC0', '#9E6B12'
+      ];
+      const sumColor = '#d9412e';
+      const axisColor = 'rgba(60, 58, 52, 0.85)';
+      const labelColor = 'rgba(30, 28, 24, 0.95)';
+
+      const origin = { x: W - 80, y: H * 0.62 };
+
+      // Fourier coefficient for harmonic k of given wave type
+      function harmonicAmp(type, k) {
+        if (type === 'square') {
+          if (k % 2 === 0) return 0;
+          return (4 / Math.PI) / k;
+        } else if (type === 'sawtooth') {
+          return (2 / Math.PI) * (k % 2 === 1 ? 1 : -1) / k;
+        } else if (type === 'triangle') {
+          if (k % 2 === 0) return 0;
+          const sign = ((k - 1) / 2) % 2 === 0 ? 1 : -1;
+          return (8 / (Math.PI * Math.PI)) * sign / (k * k);
+        }
+        return 0;
+      }
+
+      // First n non-zero harmonics
+      function getActiveHarmonics(type, n) {
+        const out = [];
+        let k = 1;
+        while (out.length < n && k < 80) {
+          const amp = harmonicAmp(type, k);
+          if (amp !== 0) out.push({ k, amp, idx: out.length });
+          k++;
+        }
+        return out;
+      }
+
+      // Animate by shifting TIME (not constant phase), so each harmonic's
+      // phase shifts proportionally to k. This keeps the composite waveform
+      // intact — it just slides along the time axis.
+      let tShift = 0;
+
+      // Oblique projection from (t, w, a) into screen (x, y).
+      function project(t, w, a, tiltDeg) {
+        const rad = tiltDeg * Math.PI / 180;
+        return {
+          x: origin.x - t - w * Math.cos(rad) * 0.7,
+          y: origin.y - w * Math.sin(rad) * 1.1 - a
+        };
+      }
+
+      function arrowHead(toX, toY, dx, dy, size) {
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        const px = -uy, py = ux;
+        ctx.beginPath();
+        ctx.moveTo(toX, toY);
+        ctx.lineTo(toX - ux * size + px * size * 0.45, toY - uy * size + py * size * 0.45);
+        ctx.moveTo(toX, toY);
+        ctx.lineTo(toX - ux * size - px * size * 0.45, toY - uy * size - py * size * 0.45);
+        ctx.stroke();
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, W, H);
+
+        const type = waveTypeEl.value;
+        const n = parseInt(nHarmonicsEl.value);
+        const omega0 = parseFloat(freqEl.value);
+        const tilt = parseFloat(tiltEl.value);
+        const showSum = showSumEl.checked;
+        const showHarmonics = showHarmonicsEl.checked;
+
+        nOut.textContent = n;
+        freqOut.textContent = omega0.toFixed(1);
+        tiltOut.textContent = Math.round(tilt) + '°';
+
+        const tMax = 460;
+        const wSpacing = 22;
+        const ampScale = 40;
+
+        const harmonics = getActiveHarmonics(type, n);
+
+        ctx.strokeStyle = axisColor;
+        ctx.fillStyle = labelColor;
+        ctx.lineWidth = 1.2;
+        ctx.font = '12px "Noto Sans SC", sans-serif';
+
+        // Amplitude axis (vertical)
+        const ampTop = project(0, 0, 130, tilt);
+        ctx.beginPath();
+        ctx.moveTo(origin.x, origin.y + 70);
+        ctx.lineTo(ampTop.x, ampTop.y);
+        ctx.stroke();
+        arrowHead(ampTop.x, ampTop.y, 0, -10, 6);
+        ctx.fillText('幅值 A', ampTop.x + 6, ampTop.y - 2);
+
+        // Time axis (going left)
+        const tEnd = project(tMax + 20, 0, 0, tilt);
+        ctx.beginPath();
+        ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(tEnd.x, tEnd.y);
+        ctx.stroke();
+        arrowHead(tEnd.x, tEnd.y, -10, 0, 6);
+        ctx.fillText('时间 t', tEnd.x + 10, tEnd.y + 16);
+
+        // Frequency axis (going up-left at tilt angle)
+        const wMax = (harmonics.length + 1.5) * wSpacing;
+        const wEnd = project(0, wMax, 0, tilt);
+        ctx.beginPath();
+        ctx.moveTo(origin.x, origin.y);
+        ctx.lineTo(wEnd.x, wEnd.y);
+        ctx.stroke();
+        arrowHead(wEnd.x, wEnd.y, wEnd.x - origin.x, wEnd.y - origin.y, 6);
+        ctx.fillText('频率 ω', wEnd.x - 6, wEnd.y - 10);
+
+        // Harmonics, drawn back-to-front for correct depth ordering
+        if (showHarmonics) {
+          const sorted = [...harmonics].sort((a, b) => b.k - a.k);
+          for (const h of sorted) {
+            const wPos = (h.idx + 1) * wSpacing;
+            ctx.strokeStyle = colors[h.idx % colors.length];
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            const steps = 280;
+            for (let i = 0; i <= steps; i++) {
+              const t = (i / steps) * tMax;
+              // Shift TIME, so each harmonic's phase shifts by k * omega0 * tShift / 32.
+              // This is the correct way to time-translate a Fourier series.
+              const a = h.amp * ampScale * Math.sin(omega0 * h.k * (t + tShift) / 32);
+              const p = project(t, wPos, a, tilt);
+              if (i === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            }
+            ctx.stroke();
+
+            const labelP = project(tMax + 6, wPos, 0, tilt);
+            ctx.fillStyle = colors[h.idx % colors.length];
+            ctx.font = '10px "JetBrains Mono", monospace';
+            ctx.fillText('k=' + h.k, labelP.x - 26, labelP.y + 4);
+          }
+        }
+
+        // Composite waveform at w = 0 (front)
+        if (showSum) {
+          ctx.strokeStyle = sumColor;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          const steps = 760;
+          for (let i = 0; i <= steps; i++) {
+            const t = (i / steps) * tMax;
+            let a = 0;
+            for (const h of harmonics) {
+              a += h.amp * ampScale * Math.sin(omega0 * h.k * (t + tShift) / 32);
+            }
+            const p = project(t, 0, a, tilt);
+            if (i === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+          }
+          ctx.stroke();
+        }
+
+        // Formula caption
+        let formula = '';
+        if (type === 'square')
+          formula = 'f(t) = (4/π) · Σ sin((2k−1)·ω₀t) / (2k−1),    k = 1, 2, 3, …';
+        else if (type === 'sawtooth')
+          formula = 'f(t) = (2/π) · Σ (−1)^(k+1) · sin(k·ω₀t) / k,    k = 1, 2, 3, …';
+        else if (type === 'triangle')
+          formula = 'f(t) = (8/π²) · Σ (−1)^k · sin((2k+1)·ω₀t) / (2k+1)²,    k = 0, 1, 2, …';
+        drawAmplitudeSpectrum(harmonics);
+        drawPhaseSpectrum(harmonics);
+
+        formulaText.textContent = formula;
+      }
+
+      function drawAmplitudeSpectrum(harmonics) {
+        const ctx = ampSpecCtx;
+        ctx.clearRect(0, 0, specW, specH);
+
+        const margin = { left: 44, right: 14, top: 16, bottom: 28 };
+        const pw = specW - margin.left - margin.right;
+        const ph = specH - margin.top - margin.bottom;
+
+        let maxAmp = 0;
+        for (const h of harmonics) {
+          maxAmp = Math.max(maxAmp, Math.abs(h.amp));
+        }
+        if (maxAmp === 0) maxAmp = 1;
+
+        // Axes
+        ctx.strokeStyle = axisColor;
+        ctx.lineWidth = 1;
+        ctx.fillStyle = labelColor;
+        ctx.font = '11px "Noto Sans SC", sans-serif';
+
+        ctx.beginPath();
+        ctx.moveTo(margin.left, margin.top);
+        ctx.lineTo(margin.left, margin.top + ph);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(margin.left, margin.top + ph);
+        ctx.lineTo(margin.left + pw, margin.top + ph);
+        ctx.stroke();
+
+        // Y-axis labels
+        ctx.textAlign = 'right';
+        ctx.fillText('0', margin.left - 4, margin.top + ph + 4);
+        const yLabel = maxAmp < 10 ? maxAmp.toFixed(3) : maxAmp.toFixed(2);
+        ctx.fillText(yLabel, margin.left - 4, margin.top + 4);
+
+        // X-axis labels
+        ctx.textAlign = 'center';
+        const n = harmonics.length;
+        const step = n <= 10 ? 1 : (n <= 20 ? 2 : Math.ceil(n / 10));
+        for (let i = 0; i < n; i += step) {
+          const x = margin.left + (n > 1 ? (i / (n - 1)) * pw : pw / 2);
+          ctx.fillText('k=' + harmonics[i].k, x, margin.top + ph + 14);
+        }
+
+        // Stems
+        for (let i = 0; i < n; i++) {
+          const h = harmonics[i];
+          const amp = Math.abs(h.amp);
+          const x = margin.left + (n > 1 ? (i / (n - 1)) * pw : pw / 2);
+          const yTop = margin.top + ph - (amp / maxAmp) * ph;
+          const yBase = margin.top + ph;
+
+          ctx.strokeStyle = colors[h.idx % colors.length];
+          ctx.fillStyle = colors[h.idx % colors.length];
+          ctx.lineWidth = 1.8;
+
+          ctx.beginPath();
+          ctx.moveTo(x, yBase);
+          ctx.lineTo(x, yTop);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(x, yTop, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawPhaseSpectrum(harmonics) {
+        const ctx = phaseSpecCtx;
+        ctx.clearRect(0, 0, specW, specH);
+
+        const margin = { left: 44, right: 14, top: 16, bottom: 28 };
+        const pw = specW - margin.left - margin.right;
+        const ph = specH - margin.top - margin.bottom;
+
+        ctx.strokeStyle = axisColor;
+        ctx.lineWidth = 1;
+        ctx.fillStyle = labelColor;
+        ctx.font = '11px "Noto Sans SC", sans-serif';
+
+        // Axes
+        ctx.beginPath();
+        ctx.moveTo(margin.left, margin.top);
+        ctx.lineTo(margin.left, margin.top + ph);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(margin.left, margin.top + ph);
+        ctx.lineTo(margin.left + pw, margin.top + ph);
+        ctx.stroke();
+
+        // Y-axis labels: 0 and π
+        const yBase = margin.top + ph;
+        ctx.textAlign = 'right';
+        ctx.fillText('0', margin.left - 4, yBase + 4);
+        ctx.fillText('π', margin.left - 4, margin.top + 4);
+
+        // Dashed line at π/2
+        ctx.strokeStyle = 'rgba(0,0,0,0.10)';
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(margin.left, margin.top + ph * 0.5);
+        ctx.lineTo(margin.left + pw, margin.top + ph * 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // X-axis labels
+        ctx.fillStyle = labelColor;
+        ctx.textAlign = 'center';
+        const n = harmonics.length;
+        const step = n <= 10 ? 1 : (n <= 20 ? 2 : Math.ceil(n / 10));
+        for (let i = 0; i < n; i += step) {
+          const x = margin.left + (n > 1 ? (i / (n - 1)) * pw : pw / 2);
+          ctx.fillText('k=' + harmonics[i].k, x, yBase + 14);
+        }
+
+        // Phase stems
+        for (let i = 0; i < n; i++) {
+          const h = harmonics[i];
+          const phase = h.amp >= 0 ? 0 : Math.PI;
+          const x = margin.left + (n > 1 ? (i / (n - 1)) * pw : pw / 2);
+          const yPhase = margin.top + ph - (phase / Math.PI) * ph;
+
+          ctx.strokeStyle = colors[h.idx % colors.length];
+          ctx.fillStyle = colors[h.idx % colors.length];
+          ctx.lineWidth = 1.8;
+
+          ctx.beginPath();
+          ctx.moveTo(x, yBase);
+          ctx.lineTo(x, yPhase);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(x, yPhase, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function tick() {
+        if (animateEl.checked) tShift += 1.2;
+        draw();
+        requestAnimationFrame(tick);
+      }
+
+      [waveTypeEl, nHarmonicsEl, freqEl, tiltEl, showSumEl, showHarmonicsEl, animateEl].forEach(el => {
+        el.addEventListener('input', draw);
+        el.addEventListener('change', draw);
+      });
+
+      resetBtn.addEventListener('click', () => {
+        tShift = 0;
+        draw();
+      });
+
+      tick();
+    })();
+  </script>
+</body>
+</html>
