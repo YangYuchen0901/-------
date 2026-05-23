@@ -367,8 +367,8 @@
           <input type="range" id="snr" min="0" max="40" value="20" step="1">
         </div>
         <div class="control">
-          <label>子载波视图 <span class="value" id="subView">全部(100)</span></label>
-          <input type="range" id="subZoom" min="0" max="100" value="100" step="1">
+          <label>子载波视图 <span class="value" id="subView">全部(16)</span></label>
+          <input type="range" id="subZoom" min="0" max="16" value="16" step="1">
         </div>
         <div class="control">
           <label>CP 比例 <span class="value" id="cpOut">1/4</span></label>
@@ -404,7 +404,7 @@
       <header>
         <h1>OFDM 正交频分复用 —— 完整链路演示</h1>
         <p class="subtitle">
-          从模拟音频信号采样 → 16QAM 数字调制 → 100 个正交子载波 → IFFT → 添加循环前缀 →
+          从模拟音频信号采样 → 16QAM 数字调制 → 16 个正交子载波 → IFFT → 添加循环前缀 →
           信道传输 → 去除 CP → FFT → 16QAM 解调 → 重建信号。左侧面板可随时调节参数。
         </p>
       </header>
@@ -422,7 +422,11 @@
       </div>
     </div>
     <div class="info-box">
-      <strong>模拟音频</strong> —— 这里用多音合成模拟一段语音/音乐（基频 200Hz + 谐波）。经过 ADC 采样（f<sub>s</sub> = 8 kHz）得到离散数字序列，每个采样值用 16 bit 量化，共产生 <strong id="totalBitsOut">—</strong> bit 待传输。
+      <strong>采样定理 (Nyquist-Shannon)</strong> —— 采样频率必须至少是信号最高频率的两倍：<br>
+      <strong>f<sub>s</sub> ≥ 2·f<sub>max</sub></strong> &nbsp;（此处 f<sub>s</sub> = 8 kHz，f<sub>max</sub> ≈ 1.2 kHz，满足条件）<br><br>
+      <strong>采样</strong>：x[n] = x<sub>a</sub>(nT<sub>s</sub>)，&nbsp; T<sub>s</sub> = 1/f<sub>s</sub> 为采样间隔，将连续时间信号转为离散序列。<br>
+      <strong>量化</strong>：x<sub>Q</sub>[n] = Q(x[n])，将连续幅值映射到有限离散电平。16 bit 量化提供 2<sup>16</sup> = 65536 个量化级。<br>
+      共产生 <strong id="totalBitsOut">—</strong> bit 待传输（= N<sub>samples</sub> × 16）。
     </div>
 
     <!-- Section 2: 16QAM Modulation -->
@@ -442,14 +446,20 @@
       </div>
     </div>
     <div class="info-box">
-      <strong>16QAM</strong>：每 4 bit 映射为一个复符号 s = I + jQ，共 16 个星座点。100 个子载波 × 每符号 4 bit = 每个 OFDM 符号携带 <strong>400 bit</strong>。
+      <strong>16QAM 调制 (Quadrature Amplitude Modulation)</strong><br>
+      每 4 bit 映射为一个复符号：<strong>s<sub>k</sub> = I<sub>k</sub> + j·Q<sub>k</sub></strong>，&nbsp; I<sub>k</sub>, Q<sub>k</sub> ∈ {±1/3, ±1}（归一化），共 16 个星座点。<br>
+      格雷编码 (Gray Coding)：相邻星座点仅差 1 bit，误码时仅 1 bit 出错，最小化 BER。<br><br>
+      <strong>星座点集</strong>：C = { (2m-3)/3 + j(2n-3)/3 &nbsp;|&nbsp; m,n = 1,2,3,4 }<br>
+      实部 I 由前 2 bit 格雷编码决定，虚部 Q 由后 2 bit 格雷编码决定。<br>
+      16 个子载波 × 每符号 4 bit = 每个 OFDM 符号携带 <strong>64 bit</strong>。<br>
+      平均符号能量：E<sub>s</sub> = (1/16)·Σ<sub>c∈C</sub> |c|² ≈ 0.22（归一化后）
     </div>
 
     <!-- Section 3: S/P Conversion -->
-    <h2 id="sec2">3. 串并转换 —— 分配到 100 个子载波</h2>
+    <h2 id="sec2">3. 串并转换 —— 分配到 16 个子载波</h2>
     <div class="panels">
       <div class="panel full">
-        <div class="panel-title">频域：100 个活跃子载波（128 点 IFFT 中的分配）</div>
+        <div class="panel-title">频域：16 个活跃子载波（32 点 IFFT 中的分配）</div>
         <canvas id="subcarrierCanvas" style="aspect-ratio: 920/260;"></canvas>
       </div>
     </div>
@@ -464,7 +474,14 @@
       </div>
     </div>
     <div class="info-box">
-      <strong>正交性</strong>：子载波间隔 Δf = 1/T<sub>sym</sub>，使得每个子载波的频谱峰值恰好落在相邻子载波的过零点上，互不干扰。每个子载波独立承载一个 16QAM 符号。
+      <strong>子载波正交性 —— OFDM 的核心原理</strong><br>
+      第 k 个子载波：<strong>φ<sub>k</sub>(t) = e<sup>j2πkΔf·t</sup></strong>，&nbsp; k = 0, 1, ..., N-1<br>
+      子载波间隔：<strong>Δf = 1/T<sub>sym</sub></strong>（符号周期的倒数）<br><br>
+      <strong>正交性条件（内积为0）</strong>：<br>
+      (1/T<sub>sym</sub>)·∫<sub>0</sub><sup>T<sub>sym</sub></sup> φ<sub>k</sub>(t) · φ<sub>l</sub><sup>*</sup>(t) dt = <strong>δ<sub>kl</sub></strong> = {1, k=l; 0, k≠l}<br><br>
+      展开：∫<sub>0</sub><sup>T</sup> e<sup>j2π(k-l)Δf·t</sup> dt = {T, k=l; 0, k≠l}<br>
+      此性质确保各子载波在频域中峰值恰在相邻子载波的过零点，互不干扰。<br>
+      每个子载波独立承载一个 16QAM 符号。频域总信号 X[k] 是各子载波符号的集合。
     </div>
 
     <!-- Section 4: IFFT -->
@@ -479,6 +496,21 @@
         <canvas id="paprCanvas" style="aspect-ratio: 460/240;"></canvas>
       </div>
     </div>
+    <div class="info-box">
+      <strong>离散傅里叶逆变换 (IDFT) —— OFDM 调制的数学核心</strong><br>
+      <strong>IDFT 定义</strong>：<br>
+      <strong>x[n] = (1/N)·Σ<sub>k=0</sub><sup>N-1</sup> X[k] · e<sup>j·2π·k·n/N</sup></strong>, &nbsp; n = 0, 1, ..., N-1<br><br>
+      展开为实部与虚部：<br>
+      Re{x[n]} = (1/N)·Σ<sub>k=0</sub><sup>N-1</sup> [Re{X[k]}·cos(2πkn/N) − Im{X[k]}·sin(2πkn/N)]<br>
+      Im{x[n]} = (1/N)·Σ<sub>k=0</sub><sup>N-1</sup> [Re{X[k]}·sin(2πkn/N) + Im{X[k]}·cos(2πkn/N)]<br><br>
+      <strong>物理意义</strong>：IFFT 将频域的 N 个复符号 X[k]（各子载波上的 QAM 符号）<br>
+      并行转换为时域的 N 个复采样点 x[n]，形成 OFDM 基带信号。<br>
+      在 OFDM 中，每个 X[k] 对应一个子载波 e<sup>j2πkΔf·t</sup> 上的调制符号。<br><br>
+      <strong>OFDM 符号的时域表达式</strong>：<br>
+      <strong>s(t) = Σ<sub>k=0</sub><sup>N-1</sup> X[k] · e<sup>j·2π·k·Δf·t</sup></strong>, &nbsp; 0 ≤ t &lt; T<sub>sym</sub><br>
+      在 t = n·T<sub>sym</sub>/N 处采样即得 x[n] = s(n·T<sub>sym</sub>/N)。<br>
+      此处 N = 32, Δf = 1/T<sub>sym</sub>, 共 16 个数据子载波 + DC 空 + 保护子载波。
+    </div>
 
     <!-- Section 5: Cyclic Prefix -->
     <h2 id="sec4">5. 添加循环前缀 (CP) —— 对抗多径</h2>
@@ -487,6 +519,18 @@
         <div class="panel-title">CP 插入：将 OFDM 符号尾部复制到前面</div>
         <canvas id="cpCanvas" style="aspect-ratio: 920/220;"></canvas>
       </div>
+    </div>
+    <div class="info-box">
+      <strong>循环前缀 (CP) —— 对抗多径干扰的关键技术</strong><br>
+      CP 将 OFDM 符号尾部的 N<sub>CP</sub> 个样本复制到符号前端：<br>
+      <strong>x<sub>CP</sub>[n] = x[(n) mod N]</strong>, &nbsp; n = −N<sub>CP</sub>, ..., −1, 0, 1, ..., N−1<br><br>
+      <strong>CP 长度要求</strong>：N<sub>CP</sub> ≥ ⌈τ<sub>max</sub> / T<sub>s</sub>⌉（最大多径时延 / 采样间隔）<br>
+      此处 N<sub>CP</sub> ≈ N/4（可调：1/8, 1/4, 1/2, 1）<br><br>
+      <strong>核心作用 —— 将线性卷积转为循环卷积</strong>：<br>
+      无 CP 时：y[n] = x[n] ∗ h[n] + w[n] &nbsp;（线性卷积，频域 = 乘积不成立）<br>
+      有 CP 时：<strong>y[n] = x[n] ⊛ h[n] + w[n]</strong> &nbsp;（循环卷积）<br>
+      频域结果：<strong>Y[k] = X[k] · H[k] + W[k]</strong>（频域均衡简化为单抽头乘法！）<br>
+      这消除了复杂的时域均衡，是 OFDM 相比单载波系统的重大优势。
     </div>
 
     <!-- Section 6: Channel -->
@@ -500,6 +544,16 @@
         <div class="panel-title">接收信号（叠加噪声, SNR = 可调）</div>
         <canvas id="rxSigCanvas" style="aspect-ratio: 460/220;"></canvas>
       </div>
+    </div>
+    <div class="info-box">
+      <strong>AWGN 信道模型 (Additive White Gaussian Noise)</strong><br>
+      接收信号：<strong>r(t) = s(t) + n(t)</strong>, &nbsp; n(t) ~ N(0, σ²)（零均值高斯白噪声）<br><br>
+      <strong>信噪比</strong>：<strong>SNR = P<sub>signal</sub> / P<sub>noise</sub></strong><br>
+      分贝表示：<strong>SNR<sub>dB</sub> = 10·log<sub>10</sub>(P<sub>signal</sub> / P<sub>noise</sub>)</strong><br><br>
+      <strong>噪声功率</strong>：σ² = P<sub>signal</sub> / 10<sup>SNR<sub>dB</sub>/10</sup><br>
+      复噪声每维方差：σ²<sub>I</sub> = σ²<sub>Q</sub> = σ² / 2<br><br>
+      离散形式：<strong>r[n] = s[n] + w[n]</strong>, &nbsp; w[n] ~ CN(0, σ²)（复高斯分布）<br>
+      Box-Muller 方法：w = σ·√(−2ln U<sub>1</sub>) · e<sup>j2πU<sub>2</sub></sup>, &nbsp; U<sub>1</sub>,U<sub>2</sub> ~ Uniform(0,1)
     </div>
 
     <!-- Section 7: Receiver Processing -->
@@ -518,6 +572,21 @@
         <canvas id="rxConstCanvas" style="aspect-ratio: 300/300;"></canvas>
       </div>
     </div>
+    <div class="info-box">
+      <strong>离散傅里叶变换 (DFT) —— 接收端从时域恢复频域符号</strong><br>
+      <strong>DFT 定义</strong>（无归一化因子，与发送端 IFFT 的 1/N 配对）：<br>
+      <strong>Y[k] = Σ<sub>n=0</sub><sup>N-1</sup> y[n] · e<sup>−j·2π·k·n/N</sup></strong>, &nbsp; k = 0, 1, ..., N−1<br><br>
+      展开为实部与虚部：<br>
+      Re{Y[k]} = Σ<sub>n=0</sub><sup>N-1</sup> [Re{y[n]}·cos(2πkn/N) + Im{y[n]}·sin(2πkn/N)]<br>
+      Im{Y[k]} = Σ<sub>n=0</sub><sup>N-1</sup> [−Re{y[n]}·sin(2πkn/N) + Im{y[n]}·cos(2πkn/N)]<br><br>
+      <strong>IFFT ↔ FFT 互为逆变换</strong>：<br>
+      X[k] → IFFT → x[n] → FFT → X[k]（无噪声/信道时精确恢复）<br>
+      即：DFT{ IDFT{X[k]} } = X[k]<br><br>
+      <strong>Parseval 定理（能量守恒）</strong>：<br>
+      Σ<sub>n=0</sub><sup>N-1</sup> |x[n]|² = (1/N)·Σ<sub>k=0</sub><sup>N-1</sup> |X[k]|²<br><br>
+      经过去 CP 后的 N=32 点时域序列 y[n]，通过 FFT 恢复出各子载波上的<br>
+      QAM 符号 Y[k]，提取数据子载波（索引 1~8 和 24~31）即得到接收符号。
+    </div>
 
     <!-- Section 8: Demodulation & Reconstruction -->
     <h2 id="sec7">8. 16QAM 解调 → 并串转换</h2>
@@ -531,6 +600,19 @@
         <canvas id="berCanvas" style="aspect-ratio: 460/260;"></canvas>
       </div>
     </div>
+    <div class="info-box">
+      <strong>16QAM 解调 —— 最大似然判决（硬判）</strong><br>
+      对每个接收到的频域符号 Y[k]，在星座图中找最近邻：<br>
+      <strong>ŝ<sub>k</sub> = argmin<sub>c∈C</sub> ||Y[k] − c||²</strong> &nbsp;（最小欧氏距离判决）<br>
+      其中 C = {I+jQ : I,Q ∈ {±1/3, ±1}} 为 16QAM 星座点集。<br><br>
+      <strong>判决后</strong>：将星座点映射回 4 bit（格雷解码），再并串转换恢复比特流。<br><br>
+      <strong>理论 BER（16QAM, AWGN 信道）</strong>：<br>
+      BER ≈ (3/8)·erfc( √(2·SNR/5) ) &nbsp;（Q 函数近似）<br>
+      其中 erfc(x) = (2/√π)·∫<sub>x</sub><sup>∞</sup> e<sup>−t²</sup> dt 为互补误差函数。<br><br>
+      <strong>EVM (Error Vector Magnitude) —— 调制质量指标</strong>：<br>
+      EVM<sub>RMS</sub> = √[ (1/N)·Σ<sub>k</sub>|ŝ<sub>k</sub> − s<sub>k</sub>|² ] / |s<sub>ref</sub>| × 100%<br>
+      EVM 量化了接收符号偏离理想星座点的程度，是实际系统中关键的发射质量指标。
+    </div>
 
     <!-- Section 9: Reconstruction -->
     <h2 id="sec8">9. 信号重建 —— DAC 输出 vs 原始信号</h2>
@@ -539,6 +621,20 @@
         <div class="panel-title">原始信号 vs 重建信号 对比</div>
         <canvas id="compareCanvas" style="aspect-ratio: 920/260;"></canvas>
       </div>
+    </div>
+    <div class="info-box">
+      <strong>信号重建 —— 从比特流恢复模拟信号</strong><br>
+      解调后的比特流通过 DAC 重建为模拟信号：<br>
+      <strong>x̂<sub>a</sub>(t) = Σ<sub>n</sub> x̂[n] · sinc((t − nT<sub>s</sub>)/T<sub>s</sub>)</strong> &nbsp;（理想 sinc 插值重建）<br>
+      其中 sinc(x) = sin(πx)/(πx)，x̂[n] 为接收端恢复的量化采样值。<br><br>
+      <strong>重建误差度量</strong>：<br>
+      <strong>MSE = (1/N)·Σ<sub>n=0</sub><sup>N-1</sup> |x[n] − x̂[n]|²</strong> &nbsp;（均方误差）<br><br>
+      <strong>完整链路回顾 —— OFDM 的核心优势</strong>：<br>
+      1. <strong>正交性</strong>：Δf = 1/T<sub>sym</sub> → 子载波互不干扰，频谱效率高<br>
+      2. <strong>IFFT/FFT 实现</strong>：N·log₂N 复杂度（vs N² 的传统多载波），实用高效<br>
+      3. <strong>循环前缀</strong>：将频率选择性衰落信道转化为并行的平坦衰落子信道<br>
+      4. <strong>频域均衡</strong>：Y[k] = H[k]·X[k] + W[k] → 单抽头均衡 ŝ[k] = Y[k]/H[k]<br>
+      以上四点使 OFDM 成为 4G/5G、Wi-Fi、DVB 等现代通信系统的物理层核心技术。
     </div>
 
     <footer>
@@ -557,15 +653,15 @@
     const showNoiseEl = $('showNoise'), animateTxEl = $('animateTx'), showIdealEl = $('showIdeal');
 
     // ── Parameters ────────────────────────────────────────────
-    const N_DATA = 100;       // active data subcarriers
-    const N_FFT = 128;        // total FFT size
+    const N_DATA = 16;        // active data subcarriers
+    const N_FFT = 32;         // total FFT size (power of 2 > N_DATA)
     const QAM_BITS = 4;       // 16QAM -> 4 bits/symbol
     const FS = 8000;          // audio sample rate (Hz)
-    const DUR = 0.032;        // audio duration (s) — 256 samples
-    const N_SAMPLES = 256;    // audio samples count
+    const DUR = 0.008;        // audio duration (s) — 64 samples
+    const N_SAMPLES = 64;     // audio samples count
 
     let snrDB = 20;
-    let subcarrierViewEnd = 100;
+    let subcarrierViewEnd = 16;
     let cpRatioIdx = 1;       // 0=1/8, 1=1/4, 2=1/2, 3=1
     const cpRatios = [1/8, 1/4, 1/2, 1];
     let cpLen = Math.round(N_FFT * cpRatios[cpRatioIdx]);
@@ -754,8 +850,8 @@
     let decodedSamples = [];
 
     // One OFDM symbol carries N_DATA QAM symbols = N_DATA * 4 bits
-    const bitsPerOFDM = N_DATA * QAM_BITS; // 400
-    const symbolsPerOFDM = N_DATA;         // 100
+    const bitsPerOFDM = N_DATA * QAM_BITS; // 64
+    const symbolsPerOFDM = N_DATA;         // 16
 
     function simulateAll() {
       // 1. Generate QAM symbols from audio bits
@@ -904,8 +1000,8 @@
       ctx.fillStyle = labelColor();
       ctx.textAlign = 'center';
       ctx.font = '10px "JetBrains Mono", monospace';
-      for (let t = 0; t <= 32; t += 8) {
-        const x = margin.left + (t/32) * pw;
+      for (let t = 0; t <= 8; t += 2) {
+        const x = margin.left + (t/8) * pw;
         ctx.fillText(t.toFixed(0), x, h - margin.bottom + 16);
       }
 
@@ -1153,12 +1249,12 @@
 
       // Draw subcarriers as sinc-like peaks
       const viewEnd = subcarrierViewEnd;
-      const nShow = Math.min(100, Math.max(1, viewEnd));
+      const nShow = Math.min(N_DATA, Math.max(1, viewEnd));
       const startK = 0;
-      const endK = Math.min(100, nShow);
+      const endK = Math.min(N_DATA, nShow);
 
       for (let k = startK; k < endK; k++) {
-        const x = bandStart + (k / 99) * bandW;
+        const x = bandStart + (k / (N_DATA - 1)) * bandW;
         // Draw sinc-like shape
         const colorIdx = k % 20;
         const hue = (colorIdx * 18) % 360;
@@ -1166,7 +1262,7 @@
         ctx.lineWidth = 2;
         ctx.beginPath();
         // Main lobe
-        const lobeW = bandW / 99 * 0.6;
+        const lobeW = bandW / (N_DATA - 1) * 0.6;
         for (let i = -30; i <= 30; i++) {
           const dx = (i/30) * lobeW * 2.5;
           const sx = x + dx;
@@ -1200,7 +1296,7 @@
       ctx.fillStyle = '#378ADD';
       ctx.font = '12px "Noto Sans SC", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`活跃子载波: ${N_DATA}个 (索引 1~50 和 78~127, 跳过DC)`, margin.left + 2, margin.top + 14);
+      ctx.fillText(`活跃子载波: ${N_DATA}个 (索引 1~8 和 24~31, 跳过DC)`, margin.left + 2, margin.top + 14);
     }
 
     // ── Draw: Orthogonality (zoom) ───────────────────────────
@@ -1220,8 +1316,8 @@
       ctx.beginPath(); ctx.moveTo(margin.left, y0); ctx.lineTo(margin.left + pw, y0); ctx.stroke();
       ctx.fillText('频率', w/2, h - 4);
 
-      // Show 5 subcarriers zoomed in
-      const centerK = 20; // center subcarrier
+      // Show 5 subcarriers zoomed in (active data subcarriers, first band)
+      const centerK = 4; // center subcarrier (range 2~6, all within active band 1~8)
       const colors = ['#d9412e', '#378ADD', '#1D9E75', '#D85A30', '#7F77DD'];
       const nShow = 5;
       const spacing = pw / (nShow + 1);
@@ -1238,7 +1334,8 @@
           const dx = (j/40) * spacing * 1.4;
           const sx = x + dx;
           if (sx < margin.left || sx > margin.left + pw) continue;
-          const arg = Math.PI * j / 8;
+          // Zero crossing at adjacent subcarrier (j = 40/1.4 ≈ 28.6)
+          const arg = Math.PI * j * 1.4 / 40;
           const sincVal = j === 0 ? 1 : Math.sin(arg) / arg;
           const sy = y0 - Math.abs(sincVal) * ph * 0.75;
           if (j === -40) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
@@ -1251,14 +1348,17 @@
         ctx.arc(x, y0 - ph * 0.75, 3.5, 0, Math.PI*2);
         ctx.fill();
 
-        // Zero-crossing markers
-        for (let z = -3; z <= 3; z++) {
+        // Zero-crossing markers at adjacent subcarrier positions
+        for (let z = -2; z <= 2; z++) {
           if (z === 0) continue;
-          const zx = x + z * spacing * 0.5;
-          ctx.fillStyle = 'rgba(0,0,0,0.4)';
-          ctx.beginPath();
-          ctx.arc(zx, y0, 2, 0, Math.PI*2);
-          ctx.fill();
+          const zx = x + z * spacing;
+          // Only draw if within canvas and not overlapping with shown subcarrier peaks
+          if (zx > margin.left && zx < margin.left + pw) {
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.beginPath();
+            ctx.arc(zx, y0, 2, 0, Math.PI*2);
+            ctx.fill();
+          }
         }
 
         ctx.fillStyle = color;
@@ -1269,7 +1369,7 @@
       ctx.fillStyle = labelColor();
       ctx.font = '11px "Noto Sans SC", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('箭头: 在峰值处, 其他子载波 = 0 (正交性)', margin.left + 2, margin.top + 14);
+      ctx.fillText('黑点: 在子载波峰值处, 相邻子载波 sinc = 0 (正交)', margin.left + 2, margin.top + 14);
     }
 
     // ── Draw: Subcarrier Symbols ─────────────────────────────
@@ -1486,7 +1586,7 @@
       ctx.font = '12px "Noto Sans SC", sans-serif';
       ctx.fillText('CP (循环前缀)', margin.left + cpPixels/2, margin.top - 6);
       ctx.fillStyle = '#378ADD';
-      ctx.fillText('OFDM 符号 (128 点)', margin.left + cpPixels + (totalW - cpPixels)/2, margin.top - 6);
+      ctx.fillText('OFDM 符号 (32 点)', margin.left + cpPixels + (totalW - cpPixels)/2, margin.top - 6);
 
       ctx.fillStyle = labelColor();
       ctx.font = '10px "JetBrains Mono", monospace';
@@ -1566,7 +1666,7 @@
       const { ctx, w, h } = rxTimeCV;
       ctx.clearRect(0, 0, w, h);
       if (rxTimeSyms.length === 0) return;
-      drawSignal(ctx, w, h, rxTimeSyms[0], '#1D9E75', '去CP后 (128点)', false);
+      drawSignal(ctx, w, h, rxTimeSyms[0], '#1D9E75', '去CP后 (32点)', false);
     }
 
     // ── Draw: RX Frequency Domain ────────────────────────────
@@ -1931,7 +2031,7 @@
 
       const viewVal = parseInt(subZoomSlider.value);
       subcarrierViewEnd = viewVal;
-      subViewOut.textContent = viewVal >= 100 ? '全部(100)' : ('0~'+viewVal);
+      subViewOut.textContent = viewVal >= 16 ? '全部(16)' : ('0~'+viewVal);
       cpRatioIdx = parseInt(cpRatioSlider.value);
       cpLen = Math.round(N_FFT * cpRatios[cpRatioIdx]);
       const cpLabels = ['1/8', '1/4', '1/2', '1'];
